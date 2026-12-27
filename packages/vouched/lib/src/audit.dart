@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -8,6 +9,7 @@ import 'impact.dart';
 import 'learn.dart';
 import 'reading.dart';
 import 'rules.dart';
+import 'sight.dart';
 import 'stats.dart';
 import 'summary.dart';
 import 'words.dart';
@@ -64,6 +66,76 @@ final class Episode {
       _ => '$when  $what$value, $count samples over ${span(length)}',
     };
   }
+}
+
+/// A stay far from the usual level, between two large jumps.
+final class Excursion {
+  /// Says when the signal left, and when it was back.
+  const Excursion(this.from, this.to, this.count, this.level, this.usual);
+
+  /// When the signal left, and when it was back.
+  final DateTime from, to;
+
+  /// How many values are far away.
+  final int count;
+
+  /// The middle of these values, and the last one before.
+  final double level, usual;
+
+  /// How long it lasts.
+  Duration get length => _between(from, to);
+
+  /// A plain map, ready for `jsonEncode`.
+  Map<String, Object?> toJson() => {
+    'from': from.toIso8601String(),
+    'to': to.toIso8601String(),
+    'count': count,
+    'level': level,
+    'usual': usual,
+  };
+
+  @override
+  String toString() => describe();
+
+  /// One line for a report. Without [zone], the time is written as it is, with
+  /// no word on its time zone.
+  String describe({bool zone = true}) {
+    final iso = from.toIso8601String();
+    final when = zone || !from.isUtc ? iso : iso.substring(0, iso.length - 1);
+    return '$when  about ${number(level)} for ${span(length)}, '
+        'usually about ${number(usual)}';
+  }
+}
+
+/// Readings made when they are asked for, so that a sum over millions of them
+/// takes no room.
+final class _Readings extends ListBase<Reading> {
+  _Readings(this._first, int end, this._read) : _length = end - _first;
+
+  final int _first, _length;
+  final Reading Function(int) _read;
+
+  // A sum looks at two neighbours, several times each.
+  final _made = <Reading?>[null, null], _places = [-1, -1];
+
+  @override
+  int get length => _length;
+
+  @override
+  Reading operator [](int i) {
+    RangeError.checkValidIndex(i, this);
+    final slot = i & 1;
+    if (_places[slot] == i) return _made[slot]!;
+    _places[slot] = i;
+    return _made[slot] = _read(_first + i);
+  }
+
+  @override
+  set length(int _) => throw UnsupportedError('These readings cannot change.');
+
+  @override
+  void operator []=(int _, Reading _) =>
+      throw UnsupportedError('These readings cannot change.');
 }
 
 /// A whole series, checked against rules learned from itself.
@@ -149,7 +221,7 @@ final class Audit {
   void _markStuckFromTheStart() {
     final stuck = Reason.stuck.bit;
     // These keep the value in the run, the others leave it out.
-    final judged = stuck | Reason.spike.bit | Reason.learning.bit;
+    final judged = _doubted;
     var inside = false;
     for (var i = 0; i < length; i++) {
       final doubted = _mask[i] & stuck != 0;
@@ -165,6 +237,10 @@ final class Audit {
       if (doubted || _mask[i] == 0) inside = doubted;
     }
   }
+
+  /// The verdicts that leave a value in the signal, only doubted.
+  static final _doubted =
+      Reason.stuck.bit | Reason.spike.bit | Reason.learning.bit;
 
   static bool _isReversed(List<int> us) {
     var back = 0, forth = 0;
@@ -230,7 +306,11 @@ final class Audit {
     var i = 0;
     while (i < length) {
       if (_silence[i] > 0) {
-        found.add(Episode._(null, _heardBefore(i), at(i), 0, null));
+        final since = _heardBefore(i);
+        // From a clock not set to the right time, nothing was silent.
+        if (!since.isBefore(_start) && !at(i).isAfter(_last)) {
+          found.add(Episode._(null, since, at(i), 0, null));
+        }
       }
       final m = _mask[i] & ~Reason.learning.bit;
       if (m == 0) {
@@ -269,7 +349,7 @@ final class Audit {
   Summary summary({DateTime? from, DateTime? to, double minCoverage = 0.5}) {
     if (length == 0) throw StateError('There is no sample.');
     return Summary.of(
-      readings,
+      _Readings(0, length, (i) => this[i]),
       from: from ?? _start,
       to: to ?? _end,
       cadence: rules.cadence,
@@ -281,25 +361,40 @@ final class Audit {
   /// What the checks change to the mean, the highest and the lowest value, over
   /// the whole series or from [from] up to [to].
   Impact impact({DateTime? from, DateTime? to}) {
-    final after = summary(from: from, to: to, minCoverage: 0);
-    final before = Summary.of(
-      [
-        for (var i = 0; i < length; i++)
-          readingOf(
-            _us[i],
-            _raw[i],
-            _raw[i].isFinite ? 0 : _mask[i],
-            0,
-            source,
-          ),
-      ],
-      from: from ?? _start,
-      to: to ?? _end,
+    if (length == 0) throw StateError('There is no sample.');
+    return _impact(0, length, from ?? _start, to ?? _end, refused: true);
+  }
+
+  /// The same, when only the samples from place [first] up to [end] matter.
+  /// Without [refused], the first side leaves out the refused values too: only
+  /// the doubted ones make a difference.
+  Impact _impact(
+    int first,
+    int end,
+    DateTime from,
+    DateTime to, {
+    required bool refused,
+  }) {
+    Summary sum(Reading Function(int) read) => Summary.of(
+      _Readings(first, end, read),
+      from: from,
+      to: to,
       cadence: rules.cadence,
       gap: rules.gap,
       minCoverage: 0,
     );
-    return Impact(before, after);
+    return Impact(
+      sum(
+        (i) => readingOf(
+          _us[i],
+          _raw[i],
+          _raw[i].isFinite && (refused || _isUsable(i)) ? 0 : _mask[i],
+          0,
+          source,
+        ),
+      ),
+      sum((i) => this[i]),
+    );
   }
 
   /// The same series in order of time, when the clock was set back on the way.
@@ -329,13 +424,24 @@ final class Audit {
     return a;
   }();
 
-  /// The earliest sample. It is not the first one when the clock was set back.
-  DateTime get _start =>
-      DateTime.fromMicrosecondsSinceEpoch(_us.reduce(math.min), isUtc: true);
+  /// The earliest sample and the latest. They are not the first and the last
+  /// when the clock was set back, nor those of a clock that was not set.
+  late final (DateTime, DateTime) _dates = () {
+    final (from, to) = usualDates(_us);
+    int? low, high;
+    for (final t in _us) {
+      if (t < from || t > to) continue;
+      if (low == null || t < low) low = t;
+      if (high == null || t > high) high = t;
+    }
+    return (
+      DateTime.fromMicrosecondsSinceEpoch(low!, isUtc: true),
+      DateTime.fromMicrosecondsSinceEpoch(high!, isUtc: true),
+    );
+  }();
 
-  /// The latest sample, for the same reason.
-  DateTime get _last =>
-      DateTime.fromMicrosecondsSinceEpoch(_us.reduce(math.max), isUtc: true);
+  DateTime get _start => _dates.$1;
+  DateTime get _last => _dates.$2;
 
   /// When the latest sample stops counting.
   DateTime get _end {
@@ -359,11 +465,31 @@ final class Audit {
   /// but silence is left out: [episodes] holds the gaps.
   Iterable<Summary> windows(Duration size, {double minCoverage = 0.5}) sync* {
     if (size <= Duration.zero) throw ArgumentError('The window is empty.');
-    if (length == 0) return;
     if (_sorted case final sorted?) {
       yield* sorted.windows(size, minCoverage: minCoverage);
       return;
     }
+    for (final (first, end, from, to) in _slices(size)) {
+      yield Summary.of(
+        // One more on each side, to know where the edges stand.
+        _Readings(
+          math.max(0, first - 1),
+          math.min(length, end + 1),
+          (i) => this[i],
+        ),
+        from: DateTime.fromMicrosecondsSinceEpoch(from, isUtc: true),
+        to: DateTime.fromMicrosecondsSinceEpoch(to, isUtc: true),
+        cadence: rules.cadence,
+        gap: rules.gap,
+        minCoverage: minCoverage,
+      );
+    }
+  }
+
+  /// The windows of [size] that hold something: the first sample and the one
+  /// after the last, then when the window starts and ends.
+  Iterable<(int, int, int, int)> _slices(Duration size) sync* {
+    if (length == 0) return;
     final step = size.inMicroseconds;
     int opening(int us) => us - us % step;
     var i = 0;
@@ -387,18 +513,246 @@ final class Audit {
           continue;
         }
       }
-      yield Summary.of(
-        // One more on each side, to know where the edges stand.
-        [for (var k = i > 0 ? i - 1 : 0; k <= to && k < length; k++) this[k]],
-        from: DateTime.fromMicrosecondsSinceEpoch(start, isUtc: true),
-        to: DateTime.fromMicrosecondsSinceEpoch(end, isUtc: true),
-        cadence: rules.cadence,
-        gap: rules.gap,
-        minCoverage: minCoverage,
-      );
+      yield (i, to, start, end);
       i = to;
       start = end;
     }
+  }
+
+  /// What these checks can see in this signal, and so what they cannot.
+  late final Sight sight = () {
+    final values = <double>[], starts = <int>[];
+    var cut = true;
+    for (var i = 0; i < length; i++) {
+      if (_silence[i] > 0) cut = true;
+      if (_mask[i] & ~_doubted != 0) continue;
+      if (cut) starts.add(values.length);
+      cut = false;
+      values.add(_raw[i]);
+    }
+    return look(rules, Float64List.fromList(values), starts);
+  }();
+
+  bool _isUsable(int i) =>
+      worstOf(_mask[i]) != Quality.refused &&
+      _mask[i] & Reason.maybePlaceholder.bit == 0;
+
+  /// The times when the signal jumps to a level far from its usual one, and does
+  /// not stay: a sensor out of its water, a loose wire, or a real event. One
+  /// sensor alone cannot tell, so these values are kept, and a person decides.
+  ///
+  /// A jump is large when it is more than twice what the signal usually covers
+  /// in a day, or in an hour or a minute for a short series. The usual level is
+  /// the one of the 30 days around, or hours, or minutes: a level that lasts as
+  /// long is the usual one. Two stays less than a day apart are one.
+  late final List<Excursion> excursions =
+      _sorted?.excursions ?? _findExcursions();
+
+  List<Excursion> _findExcursions() {
+    final size = _usualWindow;
+    if (size == null) return const [];
+    final usual = _usuallyCovers(size);
+    if (usual <= 0) return const [];
+    final large = math.max(2 * usual, 20 * (rules.spike?.floor ?? 0));
+    final step = size.inMicroseconds, around = 30 * step;
+    bool isKept(int i) =>
+        _mask[i] & ~(Reason.learning.bit | Reason.stuck.bit) == 0;
+    double middle(Iterable<int> places) =>
+        median([for (final i in places) _raw[i]]..sort());
+
+    final parts = <int>[], middles = <double>[];
+    for (final (first, end, from, _) in _slices(size)) {
+      final some = [
+        for (var i = first; i < end; i++)
+          if (isKept(i)) i,
+      ];
+      if (some.isEmpty) continue;
+      parts.add(from);
+      middles.add(middle(some));
+    }
+    double level(int from, int to) => median(
+      [
+        for (
+          var p = _firstAfter(parts, from - around - step);
+          p < parts.length && parts[p] <= to + around;
+          p++
+        )
+          middles[p],
+      ]..sort(),
+    );
+
+    final at = [
+      for (var i = 0; i < length; i++)
+        if (isKept(i)) i,
+    ];
+    final stays = <({int from, int to, double usual})>[];
+    var from = 0;
+    for (var k = 1; k <= at.length; k++) {
+      if (k < at.length && (_raw[at[k]] - _raw[at[k - 1]]).abs() <= large) {
+        continue;
+      }
+      final start = _us[at[from]], end = _us[at[k - 1]];
+      // What starts the series, or ends it, may be another usual level.
+      final whole = apart(_us[at.first], _us[at.last]);
+      final short = from == 0 || k == at.length ? whole ~/ 10 : around;
+      if (k - from < at.length && end - start <= math.min(short, around)) {
+        final here = level(start, end);
+        if ((middle(at.getRange(from, k)) - here).abs() > large / 2) {
+          if (stays.isNotEmpty && start - _us[at[stays.last.to - 1]] < step) {
+            stays.last = (
+              from: stays.last.from,
+              to: k,
+              usual: stays.last.usual,
+            );
+          } else {
+            stays.add((from: from, to: k, usual: here));
+          }
+        }
+      }
+      from = k;
+    }
+    DateTime time(int us) =>
+        DateTime.fromMicrosecondsSinceEpoch(us, isUtc: true);
+    return [
+      for (final s in stays)
+        () {
+          final away = [
+            for (final i in at.getRange(s.from, s.to))
+              if ((_raw[i] - s.usual).abs() > large / 2) i,
+          ];
+          return Excursion(
+            time(_us[at[s.from]]),
+            s.to < at.length ? time(_us[at[s.to]]) : _end,
+            away.length,
+            middle(away),
+            s.usual,
+          );
+        }(),
+    ];
+  }
+
+  /// The place of the first of these [times], in order, that is not before [t].
+  static int _firstAfter(List<int> times, int t) {
+    var low = 0, high = times.length;
+    while (low < high) {
+      final half = (low + high) >> 1;
+      times[half] < t ? low = half + 1 : high = half;
+    }
+    return low;
+  }
+
+  /// What the good values usually cover in a part of this [size].
+  double _usuallyCovers(Duration size) {
+    final covered = <double>[];
+    for (final (first, end, _, _) in _slices(size)) {
+      var low = double.infinity, high = double.negativeInfinity;
+      for (var i = first; i < end; i++) {
+        if (_mask[i] & ~Reason.learning.bit != 0) continue;
+        low = math.min(low, _raw[i]);
+        high = math.max(high, _raw[i]);
+      }
+      if (high >= low) covered.add(high - low);
+    }
+    return covered.isEmpty ? 0 : median(covered..sort());
+  }
+
+  /// The parts of the series whose results depend on what the checks doubted,
+  /// the most affected first: where a person should look, and decide. What was
+  /// refused, such as a code for "nothing", leaves no doubt and is not counted.
+  /// Neither is a code that may mean "nothing": one answer settles them all, and
+  /// [Rules.questions] asks for it.
+  ///
+  /// A part is listed when its highest value, its lowest or its mean moves by
+  /// more than [least] of what the signal usually covers in such a part. Its
+  /// length is a day, or another round time if the series is too short or too
+  /// slow for days, unless you give a [window]. Parts in a row with no value
+  /// left are given as one.
+  List<Review> toReview({Duration? window, double least = 0.1}) {
+    if (_sorted case final sorted?) {
+      return sorted.toReview(window: window, least: least);
+    }
+    if (!(least >= 0)) throw RangeError.value(least, 'least', 'Below 0');
+    final size = window ?? _usualWindow;
+    if (size == null || length == 0) return const [];
+    if (size <= Duration.zero) throw ArgumentError('The window is empty.');
+    final usual = _usuallyCovers(size);
+    Review? over(int first, int end, int from, int to) {
+      final start = DateTime.fromMicrosecondsSinceEpoch(from, isUtc: true);
+      final stop = DateTime.fromMicrosecondsSinceEpoch(to, isUtc: true);
+      // One more on each side, to know where the edges stand.
+      final change = _impact(
+        math.max(0, first - 1),
+        math.min(length, end + 1),
+        start,
+        stop,
+        refused: false,
+      );
+      final share = usual > 0
+          ? change.size / usual
+          : change.size > 0
+          ? double.infinity
+          : 0.0;
+      return share > least ? Review(start, stop, change, share) : null;
+    }
+
+    final found = <Review>[];
+    // Parts in a row with nothing left are one and the same trouble.
+    (int, int, int, int)? empty;
+    for (final (first, end, from, to) in _slices(size)) {
+      var doubt = false;
+      for (var i = first; i < end && !doubt; i++) {
+        doubt = _mask[i] & ~Reason.learning.bit != 0 && _isUsable(i);
+      }
+      final part = doubt ? over(first, end, from, to) : null;
+      if (part == null || part.impact.after.mean.value != null) {
+        empty = null;
+        if (part != null) found.add(part);
+        continue;
+      }
+      if (empty case (
+        final before,
+        _,
+        final since,
+        final until,
+      ) when until == from) {
+        empty = (before, end, since, to);
+        found.last = over(before, end, since, to) ?? part;
+      } else {
+        empty = (first, end, from, to);
+        found.add(part);
+      }
+    }
+    // Two parts touched alike differ by the last bits, which are not the same on
+    // every machine. Then the first one in time comes first.
+    double rank(Review r) => r.share.isFinite
+        ? double.parse(r.share.toStringAsPrecision(9))
+        : r.share;
+    return found..sort((a, b) {
+      final order = rank(b).compareTo(rank(a));
+      return order != 0 ? order : a.from.compareTo(b.from);
+    });
+  }
+
+  /// The first of the usual lengths that cuts the series into three parts at
+  /// least, with ten samples in each. Null when there is none.
+  Duration? get _usualWindow {
+    if (length == 0) return null;
+    final whole = _between(_start, _last);
+    final step = rules.cadence ?? Duration.zero;
+    for (final size in const [
+      Duration(days: 1),
+      Duration(hours: 1),
+      Duration(minutes: 10),
+      Duration(minutes: 1),
+      Duration(seconds: 10),
+      Duration(seconds: 1),
+      // For a sensor read a few times a day, or a few times a month.
+      Duration(days: 30),
+      Duration(days: 365),
+    ]) {
+      if (whole >= size * 3 && step * 10 <= size) return size;
+    }
+    return null;
   }
 
   /// A plain map, ready for `jsonEncode`. It holds the report, not the data.
@@ -414,6 +768,9 @@ final class Audit {
     'reasons': {for (final e in counts.entries) e.key.name: e.value},
     'gaps': episodes.where((e) => e.isGap).length,
     if (length > 0) 'impact': impact().toJson(),
+    'sight': sight.toJson(),
+    'review': [for (final r in toReview()) r.toJson()],
+    'excursions': [for (final e in excursions) e.toJson()],
     if (reversed) 'reversed': true,
     'rules': rules.toJson(),
     'episodes': [for (final e in episodes) e.toJson()],
@@ -425,17 +782,27 @@ final class Audit {
       '${count(Quality.good)} good)';
 
   /// Everything there is to know, in plain English. For a person: a program
-  /// reads [toJson].
-  String report() {
+  /// reads [toJson]. Without [zone], times are written as they are, with no word
+  /// on their time zone.
+  String report({bool zone = true}) {
     if (length == 0) return 'No sample.';
     final b = StringBuffer();
     final good = count(Quality.good);
     final whole = summary(minCoverage: 0);
+    // Good only stands for the checks that could be made.
+    final off = [
+      if (rules.learned) ...[
+        if (rules.spike == null) 'spikes',
+        if (rules.stuckAfter == null) 'stuck values',
+        if (rules.gap == null) 'silences',
+      ],
+    ];
     if (source != null) b.writeln(source);
     b
       ..writeln(
-        '$length samples over ${span(_between(whole.from, whole.to))}, '
-        '${percent(good / length)} good',
+        '$length ${length == 1 ? 'sample' : 'samples'} over ${span(_between(whole.from, whole.to))}, '
+        '${percent(good / length)} good'
+        '${off.isEmpty ? '' : ', without looking for ${off.join(' or ')}'}',
       )
       ..writeln('${percent(whole.coverage)} of the time was really measured');
     if (reversed) b.writeln('The newest came first: put back in order');
@@ -463,6 +830,45 @@ final class Audit {
           b.writeln('  $c');
         }
       }
+    }
+    final review = toReview();
+    if (review.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln('Look here first');
+      for (final r in review.take(5)) {
+        b.writeln('  ${r.describe(zone: zone)}');
+      }
+      if (review.length > 5) {
+        b.writeln('  and ${review.length - 5} more: see toReview');
+      }
+      // Nobody looks at every day of a year.
+      final parts = (_sorted ?? this)._slices(_usualWindow!).length;
+      if (review.length > 5 && review.length > 0.2 * parts) {
+        b.writeln(
+          '  That is ${percent(review.length / parts)} of the series: these '
+          'checks may not suit it',
+        );
+      }
+    }
+    if (excursions.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln(
+          'Far from the usual level for a while, and kept: is it real?',
+        );
+      for (final e in excursions.take(5)) {
+        b.writeln('  ${e.describe(zone: zone)}');
+      }
+      if (excursions.length > 5) {
+        b.writeln('  and ${excursions.length - 5} more: see excursions');
+      }
+    }
+    b
+      ..writeln()
+      ..writeln('What it can see here');
+    for (final line in sight.lines) {
+      b.writeln('  $line');
     }
     b
       ..writeln()

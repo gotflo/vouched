@@ -113,7 +113,31 @@ final class Clock {
     Numbers numbers, {
     required Hints hints,
     required List<String> units,
-  }) => _Search(titles, cells, numbers, hints, units).run();
+  }) => _Search(
+    titles,
+    [for (final c in cells) _hoursWithDots(c) ?? c],
+    numbers,
+    hints,
+    units,
+    cells,
+  ).run();
+
+  /// The same column with 18.30.00 written 18:30:00, or null when it does not
+  /// hold such hours. A date such as 10.03.04 looks the same: most of the cells
+  /// must be no date at all.
+  static List<String>? _hoursWithDots(List<String> cells) {
+    var said = 0, noDate = 0;
+    for (final x in cells) {
+      if (isNothing(x)) continue;
+      if (!Stamp.dottedHours.hasMatch(x.trim())) return null;
+      said++;
+      if (DateOrder.values.every((o) => Stamp.read(x, o) == null)) noDate++;
+    }
+    if (noDate <= said / 2) return null;
+    return [
+      for (final x in cells) isNothing(x) ? x : x.trim().replaceAll('.', ':'),
+    ];
+  }
 
   /// Microseconds since 1970, null where the cell cannot be read.
   final List<int?> times;
@@ -257,7 +281,7 @@ final class _Search {
       }
       if (!grows) continue;
       hint =
-          '. "${titles[c]}" always grows: if it is the time, add '
+          '. "${titles[c]}" only goes up: if it is the time, add '
           '--time "${titles[c]}"';
       break;
     }

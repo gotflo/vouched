@@ -1,15 +1,63 @@
+## 0.3.0
+
+On the river and the orchard of the README, from 0.2.0 to 0.3.0:
+
+| | River | Orchard |
+|---|---:|---:|
+| faulty values left out | 53% to 57% | 73% to 84% |
+| runs of 2 or 3, left out whole | 27% to 35% | 47% to 74% |
+| days with a fault, wrong or lost | 22% to 20% | 41% to 35% |
+| healthy values left out | 0.26% to 0.29% | 0.58% to 0.66% |
+| healthy days, changed or lost | 1.9% to 2.2% | 2.2% to 2.6% |
+
+It was also tried on three sets never used before: see `doc/results.md`.
+
+Rules saved by 0.2.0 are still read.
+
+New:
+
+- `audit.sight` says how large a spike must be, and how long a freeze or a silence must last,
+  to be seen in this signal.
+- `audit.toReview()` lists the periods, usually days, whose highest value, lowest or mean
+  depends on a marked value.
+- `audit.excursions` lists the stays far from the usual level that are too long to be
+  spikes. Their values are kept.
+- Two or three wrong values in a row are judged together. They used to hide one another.
+  `SpikeRule.longest: 1` goes back to one at a time.
+- A code that no list knows, such as -200, is doubted when it keeps coming back from far
+  away.
+- `rules.questions` now asks about a signal marked too often, sharp peaks, dates far from the
+  others, and short events of the same size.
+- The command reads the files of Campbell Scientific loggers. It stops when several sensors
+  share one column, and `--only sensor=A` then reads one of them.
+
+Fixed:
+
+- Three equal faults on a steady signal, such as the 85 of a DS18B20 thermometer, blinded
+  the spike check.
+- A flow that steps between two whole numbers was marked as full of spikes.
+- A live gate could forget how long a value may last before it is called stuck.
+- `Rules.fromJson` and `copyWith` accepted rules that make no sense. They now throw.
+- The command lost the titles of a file with one comma too many, characters such as
+  œ or € in older Windows files, and hours written 18.30.00.
+- The report of 3 million samples took 1.4 GB of memory, and now takes 0.6 GB.
+- Two days touched alike could change places in the list to review, from one machine to
+  another.
+
 ## 0.2.0
 
-Measured on two public sets of real sensors, whose errors people had corrected by hand
+Measured on two public sets of real sensors, whose faults people had marked by hand
 (see the README), from 0.1.0 to 0.2.0:
 
 | | River | Orchard |
 |---|---:|---:|
-| days with a fault, wrong result | 24% to 22% | 48% to 37% |
+| days with a fault, wrong result | 24% to 22% | 49% to 39% |
 | good values left out | 0.50% to 0.26% | 0.80% to 0.58% |
 | large faults found | 67% to 76% | 91% to 93% |
 | small faults found | 16% to 24% | 38% to 63% |
 | healthy days, result changed | 1.2% to 1.9% | 1.7% to 2.0% |
+
+These days are counted another way in 0.3.0, so the two tables do not match line by line.
 
 What it costs: on simulated rain, 0.59% of good values are left out instead of 0.27%, and
 on a simulated temperature, 42% of the small jumps are found instead of 53%.

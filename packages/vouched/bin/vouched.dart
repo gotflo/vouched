@@ -47,7 +47,15 @@ Future<int> _run(Options o) async {
   return report.exitCode;
 }
 
-/// Text in UTF-8, in UTF-16, or in the old Windows encoding.
+/// What Windows-1252 puts from 0x80 to 0x9F, where Latin-1 has nothing to show.
+const _windows = [
+  0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, //
+  0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0x8D, 0x17D, 0x8F,
+  0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+  0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178,
+];
+
+/// Text in UTF-8, in UTF-16, or in Windows-1252, as older spreadsheets write.
 String decode(List<int> bytes) {
   if (bytes.length >= 2) {
     final little = bytes[0] == 0xFF && bytes[1] == 0xFE;
@@ -75,6 +83,8 @@ String decode(List<int> bytes) {
   try {
     return utf8.decode(bytes);
   } on FormatException {
-    return latin1.decode(bytes);
+    return String.fromCharCodes([
+      for (final b in bytes) b >= 0x80 && b < 0xA0 ? _windows[b - 0x80] : b,
+    ]);
   }
 }

@@ -18,6 +18,12 @@ const _fewest = 4;
 /// reset: the new time becomes the right one.
 const _clockReset = 5;
 
+/// How far back a good neighbour is looked for, past the spikes.
+const _farBack = 8;
+
+/// How many earlier windows tell the usual spread around a run.
+const _memory = 15;
+
 final class _Pending {
   _Pending(this.us, this.raw, this.mask, this.silence, this.waits);
 
@@ -31,7 +37,8 @@ final class _Pending {
 }
 
 /// Judges samples one by one. A live gate and an audit both run this, so the
-/// same samples and the same rules always give the same verdicts.
+/// same samples and the same rules give the same verdicts. An audit then goes
+/// back over the stuck values, to mark them from the first one.
 final class Engine {
   /// Judges against [rules] and hands each verdict to [emit], in order.
   Engine(this.rules, this._emit);
@@ -51,6 +58,17 @@ final class Engine {
 
   /// Whether a silence came before the current stretch.
   bool _silent = false;
+
+  /// The last values that were not spikes, the latest first, and their ranks.
+  final _kept = Float64List(3);
+  final _keptAt = List.filled(3, -1);
+
+  /// The rank of the last spike.
+  int _lastSpike = -_farBack;
+
+  /// The spread of the last windows, by rank.
+  final _spreads = Float64List(_memory + 4);
+  final _around = SmallWindow(6), _usual = SmallWindow(_memory);
 
   int? _last, _heard, _astray;
   int _strays = 0, _run = 0;
@@ -73,7 +91,7 @@ final class Engine {
         mask |= Reason.timeBackwards.bit;
       } else {
         _endStretch();
-        _held = _judged = _opening = 0;
+        _forget();
         _heard = null;
       }
     } else if (us == _last && !r.sharedTimes) {
@@ -131,7 +149,7 @@ final class Engine {
     final size = spike.before + spike.after + 1;
     if (_ring.length != size) {
       _endStretch();
-      _held = _judged = _opening = 0;
+      _forget();
       _ring = Float64List(size);
       _times = List.filled(size, 0);
       _window = SmallWindow(size);
@@ -147,6 +165,12 @@ final class Engine {
   void close() {
     _endStretch();
     _silent = false;
+  }
+
+  void _forget() {
+    _held = _judged = _opening = 0;
+    _lastSpike = -_farBack;
+    _keptAt.fillRange(0, 3, -1);
   }
 
   void _put(_Pending p) {
@@ -174,6 +198,7 @@ final class Engine {
       final time = apart(_times[from % size], _times[i % size]);
       floor *= math.max(1, time / usual);
     }
+    var spread = double.nan;
     if (to - from + 1 >= _fewest) {
       // On a slope, the neighbours spread out and hide a jump. The slope is
       // read from the neighbours alone, so the value judged cannot bend it.
@@ -190,16 +215,123 @@ final class Engine {
         _window.add(_ring[k % size] - slope * (k - i));
       }
       _window.compute();
-      final own = madToSd * _window.deviation;
-      final sd = own > floor ? own : floor;
+      spread = madToSd * _window.deviation;
+      final sd = spread > floor ? spread : floor;
       if ((_ring[i % size] - _window.middle).abs() > spike.limit * sd * slack) {
         _pending.first.mask |= Reason.spike.bit;
       }
+    }
+    if (!past && spike.longest > 1) _lookForRun(spike, i, to);
+    _spreads[i % _spreads.length] = spread;
+    if (_pending.first.mask & Reason.spike.bit != 0) {
+      _lastSpike = i;
+    } else {
+      for (var k = 2; k > 0; k--) {
+        _kept[k] = _kept[k - 1];
+        _keptAt[k] = _keptAt[k - 1];
+      }
+      _kept[0] = _ring[i % size];
+      _keptAt[0] = i;
     }
     do {
       final p = _pending.removeFirst();
       _emit(p.us, p.raw, p.mask, p.silence);
     } while (_pending.isNotEmpty && !_pending.first.waits);
+  }
+
+  /// Faults in a row hide one another: among seven values, two or three wrong
+  /// ones spread the window so much that none stands out. The value [i] is
+  /// looked at again without the spikes already found, then with the one or two
+  /// that follow it, as a run that leaves the signal and comes back.
+  void _lookForRun(SpikeRule spike, int i, int to) {
+    final size = _ring.length;
+    final oldest = math.max(_opening, i - _farBack);
+    var before = 0;
+    while (before < 3 && _keptAt[before] >= oldest) {
+      before++;
+    }
+    bool isSpike(int k) =>
+        k > i && _waiting(k - i).mask & Reason.spike.bit != 0;
+
+    final v = _ring[i % size];
+    final here = _pending.first;
+    if (here.mask & Reason.spike.bit == 0 && i - _lastSpike <= 3) {
+      _window.clear();
+      for (var k = 0; k < before; k++) {
+        _window.add(_kept[k]);
+      }
+      for (var k = i; k <= to; k++) {
+        if (!isSpike(k)) _window.add(_ring[k % size]);
+      }
+      if (_window.length >= _fewest) {
+        _window.compute();
+        final sd = math.max(spike.floor, madToSd * _window.deviation);
+        if ((v - _window.middle).abs() > spike.limit * sd * slack) {
+          here.mask |= Reason.spike.bit;
+        }
+      }
+    }
+
+    final limit = runTimes * spike.limit * slack;
+    if (before < 2) return;
+    _around.clear();
+    for (var k = 0; k < before; k++) {
+      _around.add(_kept[k]);
+    }
+    _around.compute();
+    final left = _around.middle;
+    if ((v - left).abs() <= limit * spike.floor) return;
+    var usual = -1.0;
+    for (var last = i + 1; last < i + spike.longest && last < to; last++) {
+      _around.clear();
+      for (var k = last + 1; k <= to; k++) {
+        _around.add(_ring[k % size]);
+      }
+      _around.compute();
+      final low = math.min(left, _around.middle);
+      final high = math.max(left, _around.middle);
+      var above = double.infinity, below = double.infinity;
+      for (var k = i; k <= last; k++) {
+        above = math.min(above, _ring[k % size] - high);
+        below = math.min(below, low - _ring[k % size]);
+      }
+      final away = math.max(above, below);
+      if (away <= limit * spike.floor) continue;
+      if (usual < 0) usual = _usualSpread(i);
+      for (var k = 0; k < before; k++) {
+        _around.add(_kept[k]);
+      }
+      _around.compute();
+      final sd = math.max(
+        math.max(spike.floor, usual),
+        madToSd * _around.deviation,
+      );
+      if (away <= limit * sd) continue;
+      for (var k = i; k <= last; k++) {
+        _waiting(k - i).mask |= Reason.spike.bit;
+      }
+    }
+  }
+
+  /// The usual spread of the windows that end before the value [i].
+  double _usualSpread(int i) {
+    _usual.clear();
+    for (var k = math.max(_opening, i - 3 - _memory); k <= i - 4; k++) {
+      final spread = _spreads[k % _spreads.length];
+      if (!spread.isNaN) _usual.add(spread);
+    }
+    if (_usual.length < 3) return 0;
+    _usual.compute();
+    return _usual.middle;
+  }
+
+  /// The value that waits [rank] places after the oldest one.
+  _Pending _waiting(int rank) {
+    var left = rank;
+    for (final p in _pending) {
+      if (p.waits && left-- == 0) return p;
+    }
+    throw StateError('Only $rank values wait.');
   }
 
   void _endStretch() {

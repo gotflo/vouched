@@ -632,5 +632,132 @@ void main() {
       expect(c.columns.keys, ['pipe 5" wide']);
       expect(c.times, hasLength(30));
     });
+
+    test('a comma too many after the titles', () {
+      final t = Table.read(file('time,v,', (i) => '${at(i)},5'));
+      expect(t.columns.keys, ['v']);
+      expect(t.timeName, 'time');
+    });
+
+    test('the header of a Campbell Scientific logger', () {
+      final t = Table.read(
+        file(
+          '"TOA5","CR1000","CR1000","123","OS","CPU:a.CR1","1","T"\n'
+          '"TIMESTAMP","RECORD","BattV_Avg","AirT"\n'
+          '"TS","RN","Volts","Deg C"\n'
+          '"","","Avg","Smp"',
+          (i) => '"${at(i)}",$i,12.5,${20 + i % 3}',
+        ),
+      );
+      expect(t.columns.keys, ['BattV_Avg', 'AirT']);
+      expect(t.times, hasLength(30));
+      expect(t.notes.join('; '), contains('"RECORD" counts the lines'));
+    });
+
+    test('several sensors in one column are never mixed', () {
+      String line(int i) => '${at(i ~/ 3)},${'ABC'[i % 3]},${i % 3 * 10}';
+      final mixed = file('time,sensor,value', line);
+      expect(
+        () => Table.read(mixed),
+        throwsA(
+          isA<TableException>().having(
+            (e) => e.message,
+            'message',
+            contains('--only "sensor=A"'),
+          ),
+        ),
+      );
+      final one = Table.read(mixed, const Hints(only: ('sensor', 'B')));
+      expect(one.columns['value'], List.filled(10, 10));
+      // A state that changes now and then is not a sensor.
+      final state = Table.read(
+        file('time,state,v', (i) => '${at(i)},${i < 20 ? 'on' : 'off'},5'),
+      );
+      expect(state.columns.keys, ['v']);
+    });
+
+    test('an hour written with dots is an hour', () {
+      String two(int n) => '$n'.padLeft(2, '0');
+      final apart = Table.read(
+        file(
+          'Date;Time;CO',
+          (i) => '${two(10 + i ~/ 24)}/03/2004;${two(i % 24)}.00.00;2,$i',
+        ),
+      );
+      expect(apart.columns.keys, ['CO']);
+      expect(
+        apart.times[25],
+        DateTime.utc(2004, 3, 11, 1).microsecondsSinceEpoch,
+      );
+      final together = Table.read(
+        file('Date;CO', (i) => '23/03/2004 18.${two(i)};2,$i'),
+      );
+      expect(
+        together.times[7],
+        DateTime.utc(2004, 3, 23, 18, 7).microsecondsSinceEpoch,
+      );
+      // The same figures can be a day, a month and a year.
+      final days = Table.read(
+        file('Date;CO', (i) => '${two(i % 28 + 1)}.${two(3 + i ~/ 28)}.24;2'),
+        const Hints(dates: DateOrder.day),
+      );
+      expect(days.times[1], DateTime.utc(2024, 3, 2).microsecondsSinceEpoch);
+    });
+  });
+
+  group('several sensors in one file', () {
+    String two(int n) => '$n'.padLeft(2, '0');
+    String file(String title, String Function(int i) line) =>
+        ['time,$title', for (var i = 0; i < 100; i++) line(i)].join('\n');
+    String at(int i) => '2026-03-01 ${two(i ~/ 60)}:${two(i % 60)}:00';
+
+    test('words that change are not names of sensors', () {
+      const winds = ['N', 'NE', 'E', 'NE', 'SE'];
+      final wind = Table.read(
+        file('speed,wind_dir', (i) => '${at(i)},${i % 7}.5,${winds[i % 5]}'),
+      );
+      expect(wind.columns.keys, ['speed']);
+      expect(wind.notes.join(), contains('left out, not numbers: "wind_dir"'));
+      final door = Table.read(
+        file(
+          't,door',
+          (i) => '${at(i)},2${i % 7}.5,${i.isOdd ? 'open' : 'shut'}',
+        ),
+      );
+      expect(door.columns.keys, ['t']);
+    });
+
+    test('names and numbers are told by the times they share', () {
+      for (final (title, names) in [
+        ('what', ['a', 'b']),
+        ('sensor_id', ['1', '2']),
+      ]) {
+        final text = file(
+          '$title,v',
+          (i) => '${at(i ~/ 2)},${names[i % 2]},${i % 7}.5',
+        );
+        expect(
+          () => Table.read(text),
+          throwsA(
+            isA<TableException>().having(
+              (e) => '$e',
+              'text',
+              contains('--only "$title=${names.first}"'),
+            ),
+          ),
+        );
+        final one = Table.read(text, Hints(only: (title, names.last)));
+        expect(one.times, hasLength(50));
+      }
+    });
+
+    test('sensors that speak in turn are told by the title', () {
+      expect(
+        () => Table.read(
+          file('sensor,v', (i) => '${at(i)},${i.isOdd ? 'a' : 'b'},${i % 7}.5'),
+        ),
+        throwsA(isA<TableException>()),
+      );
+    });
   });
 }

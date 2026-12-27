@@ -37,6 +37,38 @@ void main() {
   });
 
   group('codes that mean nothing', () {
+    test('a code that no list knows is doubted and asked about', () {
+      final outages = {
+        for (final (from, to) in [(200, 203), (500, 540), (900, 901)])
+          for (var i = from; i < to; i++) i,
+      };
+      final s = temperature(1500);
+      final audit = Audit.of([
+        for (final (i, (t, v)) in s.samples.indexed)
+          (t, outages.contains(i) ? -200 : v),
+      ]);
+      for (final i in outages) {
+        expect(audit[i].reasons, contains(Reason.maybePlaceholder));
+      }
+      expect(audit.summary().min.value, greaterThan(0));
+      expect(
+        audit.rules.questions.map((q) => q.text).join(),
+        contains('-200 appears ${outages.length} times'),
+      );
+    });
+
+    test('a device that says 0 when it is off is asked about, not doubted', () {
+      final audit = Audit.of([
+        for (var i = 0; i < 600; i++)
+          (
+            DateTime.utc(2026).add(Duration(minutes: i)),
+            i % 60 < 20 ? 0 : 1500 + (i * 7) % 11 / 2,
+          ),
+      ]);
+      expect(audit.counts, isNot(contains(Reason.maybePlaceholder)));
+      expect(audit.rules.questions.map((q) => q.about), contains('zero'));
+    });
+
     test('are recognised when they stand far from the rest', () {
       final v = <double?>[...temperature(2000).values];
       for (var i = 50; i < 2000; i += 100) {

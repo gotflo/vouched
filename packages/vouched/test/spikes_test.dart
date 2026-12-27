@@ -88,7 +88,7 @@ void main() {
     expect(a.rules.spike, isNull);
     final why = a.rules.settings.firstWhere((s) => s.name == 'spike');
     expect(why.decided, Decided.off);
-    expect(why.because, contains('they are the signal'));
+    expect(why.because, contains('taken for the signal'));
   });
 
   test('a signal at rest most of the time may jump', () {

@@ -362,7 +362,8 @@ Future<void> main(List<String> args) async {
   final said = const HtmlEscape().convert('${run.stdout}'.trim());
   final shown = said.replaceAllMapped(
     RegExp(
-      '^(Found|Without what was found|Settings|Where|temperature)\$',
+      '^(Found|Without what was found|Look here first|What it can see here|'
+      r'Settings|Where|temperature)$',
       multiLine: true,
     ),
     (m) => '<b>${m[0]}</b>',

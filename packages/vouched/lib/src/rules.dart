@@ -72,7 +72,9 @@ final class SpikeRule {
     this.before = 3,
     this.after = 3,
     this.slope = false,
+    this.longest = 3,
   }) : assert(limit > 0 && floor >= 0),
+       assert(longest >= 1),
        assert(before >= 0 && after >= 0 && before + after >= 4);
 
   /// How many robust standard deviations make a spike.
@@ -90,6 +92,10 @@ final class SpikeRule {
   /// Whether the slope drawn by the neighbours is taken out before the value
   /// is compared with them. It needs three neighbours on each side.
   final bool slope;
+
+  /// The longest run of wrong values looked for as a whole, never longer than
+  /// [after]. With 1, each value is judged alone.
+  final int longest;
 }
 
 /// What a signal is checked against. Learned from data, or written by hand.
@@ -112,7 +118,8 @@ final class Rules {
   }) : _settings = settings;
 
   /// Reads back what [toJson] wrote, so that a program can keep what it has
-  /// learned. Throws a [FormatException] if [json] is something else.
+  /// learned. Throws a [FormatException] if [json] is something else, or holds
+  /// a name that is not known: a check misspelt would be off without a word.
   ///
   /// A map written by hand may leave `learned` out: it is then true as soon
   /// as the map holds one rule, and false for an empty map.
@@ -122,6 +129,8 @@ final class Rules {
       final T v => v,
       final v => throw FormatException('"$key" cannot be $v.'),
     };
+    T need<T>(Map<String, Object?> from, String key) =>
+        get<T>(from, key) ?? (throw FormatException('"$key" is missing.'));
     double? number(String key) => get<num>(json, key)?.toDouble();
     Duration? time(String key) => switch (get<num>(json, key)) {
       null => null,
@@ -137,39 +146,78 @@ final class Rules {
             ? v
             : throw FormatException('"$key" holds $v.'),
     ];
+    void only(Map<String, Object?> from, Set<String> known) {
+      for (final key in from.keys) {
+        if (!known.contains(key)) throw FormatException('"$key" is not known.');
+      }
+    }
+
     final spike = get<Map<String, Object?>>(json, 'spike');
+    only(json, _names);
+    if (spike != null) only(spike, _spikeNames);
+    void atLeast(Map<String, Object?> from, String key, num least) {
+      final v = get<num>(from, key);
+      if (v != null && !(v.isFinite && v >= least)) {
+        throw FormatException('"$key" cannot be $v.');
+      }
+    }
+
+    atLeast(json, 'cadence_s', 1e-6);
+    atLeast(json, 'gap_s', 1e-6);
+    if (spike != null) {
+      atLeast(spike, 'limit', 1e-6);
+      atLeast(spike, 'floor', 0);
+      for (final key in const ['before', 'after']) {
+        atLeast(spike, key, 0);
+      }
+      atLeast(spike, 'longest', 1);
+      if ((get<int>(spike, 'before') ?? 3) + (get<int>(spike, 'after') ?? 3) <
+          4) {
+        throw const FormatException('A spike needs four neighbours or more.');
+      }
+    }
+    final min = number('min'), max = number('max');
+    final stay = get<int>(json, 'stuck_after');
+    if (min != null && max != null && min > max) {
+      throw const FormatException('"min" is larger than "max".');
+    }
+    if (stay != null && stay < 1) {
+      throw FormatException('"stuck_after" cannot be $stay.');
+    }
     return Rules(
       cadence: time('cadence_s'),
       gap: time('gap_s'),
-      min: number('min'),
-      max: number('max'),
+      min: min,
+      max: max,
       placeholders: codes('placeholders'),
       doubtful: codes('doubtful'),
       spike: spike == null
           ? null
           : SpikeRule(
-              limit: get<num>(spike, 'limit')!.toDouble(),
-              floor: get<num>(spike, 'floor')!.toDouble(),
+              limit: need<num>(spike, 'limit').toDouble(),
+              floor: need<num>(spike, 'floor').toDouble(),
               before: get<int>(spike, 'before') ?? 3,
               after: get<int>(spike, 'after') ?? 3,
               slope: get<bool>(spike, 'slope') ?? false,
+              longest: get<int>(spike, 'longest') ?? 1,
             ),
-      stuckAfter: get<int>(json, 'stuck_after'),
+      stuckAfter: stay,
       restsAt: number('rests_at'),
       sharedTimes: get<bool>(json, 'shared_times') ?? false,
       learned: get<bool>(json, 'learned') ?? json.keys.any(_checks.contains),
       settings: [
         for (final s in maps('settings'))
           Setting(
-            get<String>(s, 'name')!,
-            Decided.values.byName(get<String>(s, 'decided')!),
-            get<String>(s, 'because')!,
+            need<String>(s, 'name'),
+            Decided.values.asNameMap()[need<String>(s, 'decided')] ??
+                (throw FormatException('"decided" cannot be ${s['decided']}.')),
+            need<String>(s, 'because'),
             method: get<String>(s, 'method'),
           ),
       ],
       questions: [
         for (final q in maps('questions'))
-          Question(get<String>(q, 'about')!, get<String>(q, 'text')!),
+          Question(need<String>(q, 'about'), need<String>(q, 'text')),
       ],
     );
   }
@@ -177,6 +225,13 @@ final class Rules {
   static const _checks = {
     'cadence_s', 'gap_s', 'min', 'max', 'placeholders', 'doubtful', 'spike', //
     'stuck_after',
+  };
+  static const _names = {
+    ..._checks, 'learned', 'rests_at', 'shared_times', 'settings', //
+    'questions',
+  };
+  static const _spikeNames = {
+    'limit', 'floor', 'before', 'after', 'slope', 'longest', //
   };
 
   /// The usual time between two samples.
@@ -241,6 +296,15 @@ final class Rules {
     SpikeRule? spike,
     int? stuckAfter,
   }) {
+    checkRange(min ?? this.min, max ?? this.max);
+    if (stuckAfter != null && stuckAfter < 1) {
+      throw ArgumentError.value(stuckAfter, 'stuckAfter', 'Must be 1 or more');
+    }
+    for (final d in [cadence, gap]) {
+      if (d != null && d <= Duration.zero) {
+        throw ArgumentError('A duration is not above zero.');
+      }
+    }
     final changed = {
       if (min != null || max != null) 'range',
       if (placeholders != null) 'placeholder',
@@ -322,6 +386,7 @@ final class Rules {
         'before': s.before,
         'after': s.after,
         if (s.slope) 'slope': true,
+        'longest': s.longest,
       },
     'stuck_after': ?stuckAfter,
     'rests_at': ?restsAt,
@@ -330,6 +395,36 @@ final class Rules {
     if (questions.isNotEmpty)
       'questions': [for (final q in questions) q.toJson()],
   };
+}
+
+/// The [now] rules, with the stay allowed by the ones used [before] when it is
+/// longer. The question that came with it stays too: a sensor that froze twice
+/// on its first day may freeze again as long as nobody answers.
+Rules withLongerStay(Rules now, Rules before) {
+  final long = before.stuckAfter, short = now.stuckAfter;
+  if (long == null || short == null || long <= short) return now;
+  return Rules(
+    cadence: now.cadence,
+    gap: now.gap,
+    min: now.min,
+    max: now.max,
+    placeholders: now.placeholders,
+    doubtful: now.doubtful,
+    spike: now.spike,
+    stuckAfter: long,
+    restsAt: now.restsAt,
+    sharedTimes: now.sharedTimes,
+    learned: now.learned,
+    settings: [
+      for (final s in now.settings)
+        if (s.name != 'stuck') s,
+      ...before.settings.where((s) => s.name == 'stuck'),
+    ],
+    questions: [
+      ...now.questions.where((q) => q.about != 'steady'),
+      ...before.questions.where((q) => q.about == 'steady'),
+    ],
+  );
 }
 
 /// What is said of the declared limits.

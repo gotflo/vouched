@@ -1,7 +1,56 @@
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'reading.dart';
 import 'stats.dart';
+
+/// Where to read each of [all] in order of time, without those dated backwards,
+/// or null when they already are in order.
+List<int>? _inOrder(List<Reading> all) {
+  int at(int i) => all[i].time.microsecondsSinceEpoch;
+  var fine = true;
+  for (var i = 0; i < all.length && fine; i++) {
+    fine =
+        !all[i].reasons.contains(Reason.timeBackwards) &&
+        (i == 0 || at(i) >= at(i - 1));
+  }
+  if (fine) return null;
+  final places = [
+    for (var i = 0; i < all.length; i++)
+      if (!all[i].reasons.contains(Reason.timeBackwards)) i,
+  ];
+  for (var k = 1; k < places.length; k++) {
+    if (at(places[k]) >= at(places[k - 1])) continue;
+    // Two sensors put end to end, for instance.
+    final times = [for (var i = 0; i < all.length; i++) at(i)];
+    return places..sort((a, b) {
+      final time = times[a].compareTo(times[b]);
+      return time != 0 ? time : a.compareTo(b);
+    });
+  }
+  return places;
+}
+
+/// Some readings of a list, read where they are.
+final class _Picked extends ListBase<Reading> {
+  _Picked(this._all, this._places);
+
+  final List<Reading> _all;
+  final List<int> _places;
+
+  @override
+  int get length => _places.length;
+
+  @override
+  Reading operator [](int i) => _all[_places[i]];
+
+  @override
+  set length(int _) => throw UnsupportedError('These readings cannot change.');
+
+  @override
+  void operator []=(int _, Reading _) =>
+      throw UnsupportedError('These readings cannot change.');
+}
 
 /// What a window of readings comes down to, and how much of it was measured.
 final class Summary {
@@ -47,22 +96,10 @@ final class Summary {
       }
     }
     final start = from.microsecondsSinceEpoch, end = to.microsecondsSinceEpoch;
-    var all = [
-      for (final r in readings)
-        if (!r.reasons.contains(Reason.timeBackwards)) r,
-    ];
+    // A list is read where it is: a copy of millions of readings is heavy.
+    var all = readings is List<Reading> ? readings : readings.toList();
+    if (_inOrder(all) case final places?) all = _Picked(all, places);
     int at(int i) => all[i].time.microsecondsSinceEpoch;
-    for (var i = 1; i < all.length; i++) {
-      if (at(i) >= at(i - 1)) continue;
-      // Two sensors put end to end, for instance.
-      all = [...all]
-        ..sort(
-          (a, b) => a.time.microsecondsSinceEpoch.compareTo(
-            b.time.microsecondsSinceEpoch,
-          ),
-        );
-      break;
-    }
 
     final steps = [
       if (cadence == null)

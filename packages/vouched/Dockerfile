@@ -15,11 +15,12 @@ FROM dart:3.10 AS runtime
 
 FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/gotflo/vouched" \
-      org.opencontainers.image.description="Says which sensor values in a CSV file you can trust, and why" \
+      org.opencontainers.image.description="Catches bad sensor readings in a CSV file, and gives the reason for each one" \
       org.opencontainers.image.licenses="BSD-3-Clause"
 COPY --from=runtime /runtime/ /
 COPY --from=build /vouched /vouched
-COPY LICENSE /LICENSE
+# The program holds a part of the Dart libraries.
+COPY LICENSE LICENSE-dart /
 WORKDIR /data
 USER 65534:65534
 ENTRYPOINT ["/vouched"]

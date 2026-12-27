@@ -88,6 +88,12 @@ final class Stamp {
     r'^(\d{1,3}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*([aApP]\.?[mM]\.?)?'
     r'\s*(Z|[A-Z]{3,4}|[+-]\d{2}(?::?\d{2})?)?$',
   );
+
+  /// 18.30.00, as some loggers write the hour.
+  static final dottedHours = RegExp(r'^([01]?\d|2[0-3])\.[0-5]\d\.[0-5]\d$');
+  static final _afterDate = RegExp(
+    r'^(\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?=\s|$)',
+  );
   static final _spoken = RegExp(r'^(\d{1,2})\s*h\s*(\d{2})');
   static final _weekday = RegExp(
     '^[A-Za-z\u00C0-\u00FF]{2,9}\\.?,?\\s+(?=\\d{1,4}[-/.]\\d{1,2}[-/.]\\d)',
@@ -146,7 +152,13 @@ final class Stamp {
       : _hours(rest.trim(), date);
 
   static Stamp? _hours(String text, int? date) {
-    final t = text.replaceFirstMapped(_spoken, (m) => '${m[1]}:${m[2]}');
+    var t = text.replaceFirstMapped(_spoken, (m) => '${m[1]}:${m[2]}');
+    if (date != null) {
+      t = t.replaceFirstMapped(
+        _afterDate,
+        (m) => [m[1], m[2], ?m[3]].join(':'),
+      );
+    }
     final m = _clock.firstMatch(t);
     if (m == null) return null;
     var hour = int.parse(m[1]!);

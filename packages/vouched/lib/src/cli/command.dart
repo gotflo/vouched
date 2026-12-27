@@ -9,24 +9,27 @@ import 'table.dart';
 
 /// What the command prints with `--help`.
 const usage = '''
-Says which sensor values in a file you can trust, and why.
+Catches bad sensor readings in a CSV file, gives the reason for each one, and
+says how small a fault it can see.
 
 vouched <file.csv>
 vouched - < file.csv
 
-Nothing has to be set. Separator, decimal comma, dates, rhythm and noise are
-recognised from the content. When the content does not tell, it asks.
+There is usually nothing to set. Separator, decimal comma, dates, rhythm and noise
+are recognised from the content. When the content does not tell, it stops and asks.
 
-  --range <min:max>     what is physically possible, such as 20:250
+  --range <min:max>     what is physically possible, such as 20:250, for every
+                        column read: add --column to choose one
   --column <title>      check this column only (can be repeated)
+  --only <title=word>   read only the lines where this column says this word
   --time <title>        the column that holds the time, or none
   --day-first           03/04/26 is the 3rd of April
   --month-first         03/04/26 is the 4th of March
   --year-first          26-03-04 is the 4th of March
   --decimal <, or .>    the sign before the decimals
-  --unit <s>            the unit of a time in numbers: us, ms, s, min or h
-  --clock <mm:ss>       what 05:12 means: hh:mm or mm:ss
-  --nothing <code>      a value that means "nothing", such as 0 (can be repeated)
+  --unit <unit>         the unit of a time in numbers: us, ms, s, min or h
+  --clock <hh:mm|mm:ss> what 05:12 means
+  --nothing <code>      a value that means "nothing", such as -200 (can be repeated)
   --flags <out.csv>     write every value with its flag and its reason
   --json                print the report for a program
   --good <percent>      exit with 1 if a column has a smaller share of good values
@@ -35,7 +38,7 @@ recognised from the content. When the content does not tell, it asks.
 Exit codes: 0 read, 1 below --good, 2 not read.''';
 
 /// The version printed with `--version`, the same as in pubspec.yaml.
-const version = '0.2.0';
+const version = '0.3.0';
 
 /// What the person asked for.
 final class Options {
@@ -90,6 +93,13 @@ final class Options {
           o.minutes = one(a, next(a), const {'hh:mm': false, 'mm:ss': true});
         case '--column':
           o.columns.add(next(a));
+        case '--only':
+          final said = next(a);
+          final cut = said.indexOf('=');
+          if (cut < 1) {
+            throw const TableException('--only is written title=word.');
+          }
+          o.only = (said.substring(0, cut), said.substring(cut + 1));
         case '--time':
           o.time = next(a);
         case '--nothing':
@@ -140,6 +150,9 @@ final class Options {
   /// See [Hints].
   bool? minutes;
 
+  /// See [Hints].
+  (String, String)? only;
+
   /// What is physically possible.
   double? min, max;
 
@@ -167,6 +180,7 @@ final class Report {
         decimal: options.decimal,
         unit: options.unit,
         minutes: options.minutes,
+        only: options.only,
       ),
     );
     for (final c in options.columns) {
@@ -243,7 +257,7 @@ final class Report {
   String toString() {
     final b = StringBuffer('Read: ${table.notes.join('; ')}\n');
     for (final a in audits.values) {
-      b.writeln('\n${a.report()}');
+      b.writeln('\n${a.report(zone: table.zoned)}');
       final worst = [...a.episodes]
         ..sort((x, y) => _weight(y).compareTo(_weight(x)));
       if (worst.isEmpty) continue;

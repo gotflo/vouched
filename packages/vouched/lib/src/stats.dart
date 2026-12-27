@@ -90,6 +90,18 @@ double mad(List<num> values, double centre) =>
 double middleOf(double a, double b, double c) =>
     math.max(math.min(a, b), math.min(math.max(a, b), c));
 
+/// Real peaks also last two or three samples: to be taken for a fault, a run has
+/// to stand this many times further than a value alone.
+const runTimes = 4;
+
+/// The slope drawn around place [i] by the three values on each side. The value
+/// itself is left out, so that it cannot bend it.
+double slopeAt(List<double> x, int i) => middleOf(
+  (x[i + 1] - x[i - 1]) / 2,
+  (x[i + 2] - x[i - 2]) / 4,
+  (x[i + 3] - x[i - 3]) / 6,
+);
+
 /// The median and deviation of a few values, with no allocation.
 final class SmallWindow {
   /// Room for at most [size] values.

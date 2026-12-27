@@ -7,6 +7,7 @@ import 'package:vouched/src/cli/stamp.dart';
 import 'package:vouched/src/cli/table.dart';
 import 'package:vouched/src/words.dart';
 
+import '../bin/vouched.dart' show decode;
 import '../tool/signals.dart';
 
 int us(int y, [int m = 1, int d = 1, int h = 0, int min = 0, int s = 0]) =>
@@ -16,6 +17,12 @@ Report read(String text, [List<String> args = const []]) =>
     Report.of(text, Options.parse(['x', ...args]));
 
 void main() {
+  test('titles from an older spreadsheet keep their accents', () {
+    final bytes = [0x54, 0xE9, 0x20, 0x80, 0x20, 0x92];
+    expect(decode(bytes).runes, [0x54, 0xE9, 0x20, 0x20AC, 0x20, 0x2019]);
+    expect(decode(utf8.encode('T\u00e9')), 'T\u00e9');
+  });
+
   group('a table is read without being told its format', () {
     test('ISO dates, commas', () {
       final t = Table.read(
@@ -227,5 +234,5 @@ void main() {
       File('pubspec.yaml').readAsStringSync(),
       contains('\nversion: $version\n'),
     );
-  });
+  }, testOn: 'vm');
 }

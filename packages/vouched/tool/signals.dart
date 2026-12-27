@@ -106,9 +106,11 @@ Signal ecg(int n, [int seed = 4]) {
     wave(b + 2.8, 1.2, -260);
     wave(b + 33, 6.5, 240);
   }
-  return Signal('ECG, 130 per second', const Duration(microseconds: 7692), [
-    for (final x in v) x.roundToDouble(),
-  ]);
+  return Signal(
+    'electrocardiogram, 130 per second',
+    const Duration(microseconds: 7692),
+    [for (final x in v) x.roundToDouble()],
+  );
 }
 
 /// Rain in a tipping bucket, every five minutes: nothing, most of the time.

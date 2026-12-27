@@ -215,8 +215,12 @@ final class Gate extends StreamTransformerBase<Sample, Reading> {
     if (!rules.learned) return;
     // What waits was heard under the previous rules.
     if (_rules.learned && rules.spike == null) _engine.close();
-    _engine.rules = _rules = rules;
-    onLearned?.call(rules);
+    // A calm night, then a busy day: what lasted before may last again.
+    final next = _rules.learned && !changed
+        ? withLongerStay(rules, _rules)
+        : rules;
+    _engine.rules = _rules = next;
+    onLearned?.call(next);
   }
 
   void _forget(int kept) {

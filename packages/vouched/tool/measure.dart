@@ -13,7 +13,7 @@ import 'signals.dart';
 void main() {
   const n = 6000, seeds = 10;
   stdout.writeln(
-    '| Simulated signal | Jump | 3 standard deviations | '
+    '| Simulated signal | Size | 3 standard deviations | '
     'Hampel, usual settings | Hampel, floor, limit 4 | vouched |\n'
     '|---|---:|---:|---:|---:|---:|',
   );

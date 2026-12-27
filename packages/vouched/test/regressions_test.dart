@@ -323,6 +323,21 @@ void main() {
       );
       expect(jsonEncode(back.toJson()), jsonEncode(more.toJson()));
       expect(() => Rules.fromJson({'min': 'low'}), throwsFormatException);
+      for (final broken in <Map<String, Object?>>[
+        {
+          'spike': {'limit': 3},
+        },
+        {
+          'settings': [
+            {'name': 'gap', 'decided': 'guessed', 'because': 'x'},
+          ],
+        },
+        {
+          'questions': [<String, Object?>{}],
+        },
+      ]) {
+        expect(() => Rules.fromJson(broken), throwsFormatException);
+      }
     });
 
     test('read from an empty map, have learned nothing', () {
@@ -395,5 +410,275 @@ void main() {
       expect(source.hasListener, isFalse);
       await source.close();
     });
+  });
+
+  group('rules that make no sense are refused', () {
+    const rules = Rules(stuckAfter: 5);
+    test('when they are changed', () {
+      expect(() => rules.copyWith(min: 50, max: 20), throwsArgumentError);
+      expect(() => rules.copyWith(stuckAfter: 0), throwsArgumentError);
+      expect(() => rules.copyWith(gap: Duration.zero), throwsArgumentError);
+      expect(rules.copyWith(min: 1, max: 2).max, 2);
+    });
+
+    test('when they are read', () {
+      for (final json in <Map<String, Object?>>[
+        {'min': 50, 'max': 20},
+        {'stuck_after': -5},
+        {'stuckAfter': 5},
+        {
+          'spike': {'limit': 3, 'floor': 1, 'slop': true},
+        },
+      ]) {
+        expect(() => Rules.fromJson(json), throwsFormatException);
+      }
+    });
+  });
+
+  test('three equal faults on a steady signal do not blind the check', () {
+    // 85 is what a DS18B20 thermometer says when it starts.
+    for (final jump in [64.0, 5.0, -5.0]) {
+      final audit = Audit.of([
+        for (var i = 0; i < 300; i++)
+          (
+            DateTime.utc(2026).add(Duration(minutes: i)),
+            21 + ({50, 120, 200}.contains(i) ? jump : 0),
+          ),
+      ]);
+      expect(audit.count(Quality.suspect), 3, reason: '$jump');
+      expect(audit[50].isGood, isFalse);
+    }
+  });
+
+  test('a live gate does not forget how long a value can last', () {
+    // An hour that hardly moves, then hours that never stop, then calm again.
+    final chance = Random(3);
+    final gate = Gate();
+    final longest = <int>[];
+    var stuck = 0;
+    for (var i = 0; i < 12000; i++) {
+      final calm = i % 6000 < 1500;
+      final v = calm ? (i ~/ 25) % 3 : chance.nextInt(9);
+      for (final r in gate.add(
+        DateTime.utc(2026).add(Duration(seconds: i)),
+        20.0 + v,
+      )) {
+        if (r.reasons.contains(Reason.stuck)) stuck++;
+      }
+      if (gate.rules.stuckAfter case final n?) longest.add(n);
+    }
+    for (var k = 1; k < longest.length; k++) {
+      expect(longest[k], greaterThanOrEqualTo(longest[k - 1]));
+    }
+    expect(stuck, 0);
+  });
+
+  test('a code shows within the reach of a wide signal', () {
+    // From 0 to 200, and -200 for 90 samples out of 500.
+    final chance = Random(1);
+    final values = [
+      for (var i = 0; i < 9000; i++)
+        i % 500 < 90
+            ? -200.0
+            : (100 + 60 * sin(i / 300) + 25 * (chance.nextDouble() * 4 - 2))
+                  .roundToDouble(),
+    ];
+    final audit = Audit.of(every(minute, values));
+    expect(audit.rules.doubtful, {-200});
+    expect(audit.rules.questions.map((q) => '$q').join(), contains('-200'));
+    expect(audit.summary().mean.value, closeTo(100, 5));
+  });
+
+  test('a code can fill most of the signal, a rest is not one', () {
+    // Nine values in ten are the same, the others go from 0 to 100.
+    Rules learned(double most) {
+      final chance = Random(4);
+      return Audit.of(
+        every(minute, [
+          for (var i = 0; i < 6000; i++)
+            i % 600 < 540
+                ? most
+                : (50 + 50 * sin(i / 40) * chance.nextDouble()).roundToDouble(),
+        ]),
+      ).rules;
+    }
+
+    expect(learned(-200).doubtful, {-200});
+    expect(learned(400).doubtful, isEmpty);
+    expect(learned(400).restsAt, 400);
+  });
+
+  test('a real end of the scale is not a code', () {
+    // A humidity that climbs to 100 and stays there, step by step.
+    final audit = Audit.of(
+      every(minute, [
+        for (var i = 0; i < 6000; i++)
+          min(100, (80 + 40 * sin(i / 200)).roundToDouble()),
+      ]),
+    );
+    expect(audit.rules.doubtful, isEmpty);
+  });
+
+  test('a clock that was not set does not stretch the series', () {
+    final audit = Audit.of([
+      for (var i = 0; i < 4; i++)
+        (DateTime.utc(2000).add(minute * i), 20.0 + i),
+      ...every(minute, [
+        for (var i = 0; i < 4 * 1440; i++)
+          20 + 5 * sin(i / 229) + (i == 2000 ? 30 : 0) + i % 7 / 50,
+      ]),
+      (DateTime.utc(2038), 21.0),
+    ]);
+    final report = audit.report();
+    expect(report, contains('over 4 days'));
+    expect(report, isNot(contains('gap:')));
+    expect(report, contains('5 samples are dated far from all the others'));
+    expect(audit.summary().coverage, greaterThan(0.99));
+    expect(audit.toReview().first.from, DateTime.utc(2026, 3, 2));
+  });
+
+  test('good is not said of what was not looked at', () {
+    // Pairs of wrong values so frequent that they pass for the signal.
+    final chance = Random(3);
+    final audit = Audit.of(
+      every(second, [
+        for (var i = 0; i < 5000; i++)
+          20 + chance.nextDouble() + (i % 50 < 2 ? 15 + 9 * (i % 7) : 0),
+      ]),
+    );
+    expect(audit.rules.spike, isNull);
+    expect(
+      audit.report().split('\n').first,
+      endsWith('good, without looking for spikes'),
+    );
+  });
+
+  test('two early freezes at the same value leave a question for good', () {
+    final chance = Random(8);
+    final gate = Gate();
+    for (final (t, v) in every(minute, [
+      for (var i = 0; i < 20000; i++)
+        i < 4000 && i % 2000 >= 1000 && i % 2000 < 1400
+            ? 55
+            : (55 + 8 * sin(i / 230) + 4 * chance.nextDouble()).roundToDouble(),
+    ])) {
+      gate.add(t, v);
+    }
+    expect(gate.rules.stuckAfter, 1200);
+    expect(gate.rules.questions.map((q) => q.about), contains('steady'));
+  });
+
+  test('rules that make no sense are refused', () {
+    const spike = {'limit': 4, 'floor': 0.1};
+    for (final (key, wrong) in [
+      ('limit', 0),
+      ('limit', -1),
+      ('floor', -1),
+      ('before', -5),
+      ('before', 0),
+      ('longest', 0),
+    ]) {
+      expect(
+        () => Rules.fromJson({
+          'spike': {...spike, key: wrong},
+        }),
+        throwsFormatException,
+        reason: '$key $wrong',
+      );
+    }
+    for (final key in ['cadence_s', 'gap_s']) {
+      expect(() => Rules.fromJson({key: 0}), throwsFormatException);
+      expect(() => Rules.fromJson({key: -5}), throwsFormatException);
+    }
+    // Written before runs were known: each value is judged alone, as then.
+    expect(Rules.fromJson(const {'spike': spike}).spike!.longest, 1);
+  });
+
+  test('huge values still give a report that can be written', () {
+    final audit = Audit.of(
+      every(second, [
+        for (var i = 0; i < 200; i++) (i.isEven ? 1 : -1) * 1e308,
+      ]),
+    );
+    expect(() => jsonEncode(audit.toJson()), returnsNormally);
+    expect(() => audit.toReview(least: double.nan), throwsRangeError);
+  });
+
+  test('the largest value of a short series does not set its own limit', () {
+    final chance = Random(2);
+    final audit = Audit.of(
+      every(minute, [
+        for (var i = 0; i < 60; i++) i == 30 ? 90 : 20 + chance.nextDouble(),
+      ]),
+    );
+    expect(audit.rules.spike!.limit, lessThan(5));
+  });
+
+  test('a signal that steps between whole numbers is not full of spikes', () {
+    // A flow of 32 or 33, resampled: a few values fall in between.
+    final chance = Random(5);
+    final values = <double>[
+      for (var i = 0; i < 1200; i++)
+        32.0 +
+            chance.nextInt(2) +
+            (chance.nextInt(3) == 0 ? chance.nextInt(40) / 1000 : 0) +
+            (i == 600 ? 9 : 0),
+    ];
+    final audit = Audit.of(every(second, values));
+    expect(audit.counts[Reason.spike], 1);
+    expect(audit[600].isGood, isFalse);
+  });
+
+  test('a probe at the end of its scale that drops is still doubted', () {
+    // It climbs slowly to 6, its largest value, then drops now and then to
+    // values that never come back.
+    final chance = Random(7);
+    final faults = <int>{};
+    final audit = Audit.of(
+      every(minute * 5, [
+        for (var i = 0; i < 2000; i++)
+          if (i < 1100)
+            4.35 + (i ~/ 10) * 0.015
+          else if (i % 6 == 3 && faults.add(i))
+            5.5 - chance.nextDouble()
+          else
+            6.0,
+      ]),
+    );
+    final seen = faults.where((i) => !audit[i].isGood).length;
+    expect(seen, greaterThan(0.9 * faults.length));
+  });
+
+  test('a loose wire does not set the floor it is judged against', () {
+    // 57 or 58, and one time in ten something from 0 to 3.
+    final chance = Random(5);
+    var high = false;
+    final audit = Audit.of(
+      every(second, [
+        for (var i = 0; i < 20000; i++)
+          if (i % 10 == 5)
+            chance.nextInt(4).toDouble()
+          else if ((high = chance.nextInt(40) == 0 ? !high : high))
+            58.0
+          else
+            57.0,
+      ]),
+    );
+    expect(audit.summary().mean.value, closeTo(57.5, 0.2));
+  });
+
+  test('a whole number one step away is not taken for a code', () {
+    final chance = Random(7);
+    final audit = Audit.of(
+      every(second, [
+        for (var i = 0; i < 20000; i++)
+          if (chance.nextDouble() < 0.35)
+            33.0
+          else
+            chance.nextInt(100) == 0 ? 32.02 : 32.0,
+      ]),
+    );
+    expect(audit.rules.doubtful, isEmpty);
+    expect(audit.summary().max.value, 33);
   });
 }

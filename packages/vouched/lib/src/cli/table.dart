@@ -17,7 +17,14 @@ final class TableException implements Exception {
 /// What a person can say of a file, when it does not say it by itself.
 final class Hints {
   /// Nothing is needed most of the time.
-  const Hints({this.time, this.dates, this.decimal, this.unit, this.minutes});
+  const Hints({
+    this.time,
+    this.dates,
+    this.decimal,
+    this.unit,
+    this.minutes,
+    this.only,
+  });
 
   /// The title of the time column, or `none`.
   final String? time;
@@ -33,6 +40,9 @@ final class Hints {
 
   /// Whether 05:12 is minutes and seconds.
   final bool? minutes;
+
+  /// Which lines to read: the title of a column, then what it must say.
+  final (String, String)? only;
 }
 
 /// A table of sensor values, read without being told its format.
@@ -66,7 +76,7 @@ final class Table {
     final separator = _separator(clean, hints.decimal);
     var rows = _rows(clean, separator);
     if (rows.length < 2) throw const TableException('There is only one line.');
-    rows = _withoutLastEmpty(rows);
+    rows = _withoutCampbellHeader(_withoutLastEmpty(rows), notes);
 
     // The table starts where the usual number of cells does: some loggers
     // write a few lines about themselves first.
@@ -156,7 +166,7 @@ final class Table {
     // A file cut while it was written ends with a short line. Anywhere else,
     // nothing tells which cell is missing.
     final cut = width > 2 && rows.last.length == width - 1;
-    final data = [
+    var data = [
       for (final r in rows)
         if (r.length == width || cut && identical(r, rows.last)) r,
     ];
@@ -164,6 +174,20 @@ final class Table {
       notes.add('${_lines(rows.length - data.length)} cut or broken, left out');
     }
     if (cut) notes.add('the last line stops one cell early: kept as it is');
+    if (hints.only case (final title, final said)?) {
+      final c = titles.indexOf(title);
+      if (c < 0) {
+        throw TableException(
+          'There is no column "$title". Columns: ${titles.join(', ')}.',
+        );
+      }
+      final all = data.length;
+      data = [
+        for (final r in data)
+          if (c < r.length && r[c].trim() == said) r,
+      ];
+      notes.add('${_lines(data.length)} of $all where "$title" is "$said"');
+    }
     if (data.isEmpty) throw const TableException('No line holds data.');
 
     final cells = [
@@ -205,8 +229,9 @@ final class Table {
         '${_lines(data.length - kept.length)} without a readable time, left out',
       );
     }
+    _checkMixed(titles, cells, numbers, clock, kept);
     final columns = <String, List<double>>{};
-    final words = <String>[];
+    final words = <String>[], counters = <String>[];
     for (var c = 0; c < width; c++) {
       if (clock.used.contains(c) || clock.others.contains(c)) continue;
       final all = numbers.column(c);
@@ -222,6 +247,9 @@ final class Table {
         notes.add('"${titles[c]}" is empty');
       } else if (unread.length > 0.2 * said.length) {
         words.add('"${titles[c]}"');
+      } else if (_isCounter(titles[c], all, kept)) {
+        counters.add(titles[c]);
+        columns[titles[c]] = [for (final i in kept) all[i]];
       } else {
         columns[titles[c]] = [for (final i in kept) all[i]];
         if (unread.isEmpty) continue;
@@ -230,6 +258,12 @@ final class Table {
           '"${titles[c]}" could not be read, such as '
           '"${cells[c][unread.first]}": taken as no value',
         );
+      }
+    }
+    if (counters.length < columns.length) {
+      for (final c in counters) {
+        columns.remove(c);
+        notes.add('"$c" counts the lines, left out');
       }
     }
     if (words.isNotEmpty) {
@@ -246,6 +280,81 @@ final class Table {
       notes,
       clock.name,
       clock.zoned,
+    );
+  }
+}
+
+const _counters = {
+  'record', 'recnum', 'index', 'row', 'line', 'unnamed: 0', '#', 'no', //
+};
+
+/// Whether a column only counts the lines: by its title, and because it goes up
+/// by one from each line to the next.
+bool _isCounter(String title, List<double> all, List<int> kept) {
+  if (kept.length < 10 || !_counters.contains(title.toLowerCase())) {
+    return false;
+  }
+  var next = 0;
+  for (var k = 1; k < kept.length; k++) {
+    if (all[kept[k]] - all[kept[k - 1]] == 1) next++;
+  }
+  return next >= 0.99 * (kept.length - 1);
+}
+
+/// Titles that tell one sensor from another.
+final _naming = RegExp(
+  r'^(id|name|nom|tag|node|unit_?id|entity|series)$|sensor|capteur|sonde|probe|'
+  r'device|appareil|station|channel|canal|entity_id|parameter|variable|'
+  r'measurement|metric|location|_id$',
+  caseSensitive: false,
+);
+
+/// Stops when the lines of several sensors are in the same columns, told apart
+/// by a name or a number: read together, they would make one series that means
+/// nothing.
+///
+/// Words are not enough: a wind goes from N to NE, a door from open to closed.
+/// Several sensors speak at the same times, one after the other, or under a
+/// title that says so.
+void _checkMixed(
+  List<String> titles,
+  List<List<String>> cells,
+  Numbers numbers,
+  Clock clock,
+  List<int> kept,
+) {
+  if (kept.length < 10) return;
+  final times = {for (final i in kept) clock.times[i]!};
+  final together = times.length <= 0.75 * kept.length;
+  for (var c = 0; c < titles.length; c++) {
+    if (clock.used.contains(c) || clock.others.contains(c)) continue;
+    final all = numbers.column(c);
+    final names = <String>{};
+    final pairs = <(int, String)>{};
+    var numbered = 0, whole = 0, changes = 0, back = 0;
+    for (final (k, i) in kept.indexed) {
+      if (!all[i].isNaN) numbered++;
+      if (all[i] == all[i].roundToDouble()) whole++;
+      names.add(cells[c][i]);
+      if (together) pairs.add((clock.times[i]!, cells[c][i]));
+      if (k == 0 || cells[c][i] == cells[c][kept[k - 1]]) continue;
+      changes++;
+      if (clock.times[i]! < clock.times[kept[k - 1]]!) back++;
+    }
+    if (names.length < 2 || names.length > kept.length / 5) continue;
+    if (numbered > 0 && whole < kept.length) continue;
+    final titled = _naming.hasMatch(titles[c]);
+    final inBlocks = numbered == 0 && back > 0 && back >= changes;
+    final inTurns = titled && changes >= 0.5 * kept.length;
+    // At each time, one line for each name.
+    final apart = together && pairs.length >= 0.95 * kept.length;
+    final atOnce = apart && (titled || numbered == 0);
+    if (!inBlocks && !inTurns && !atOnce) continue;
+    final some = names.take(3).map((n) => '"$n"').join(', ');
+    throw TableException(
+      'The lines of ${names.length} sensors are mixed in this file, told apart '
+      'by the column "${titles[c]}": $some${names.length > 3 ? '...' : ''}. '
+      'Read one at a time, such as --only "${titles[c]}=${names.first}".',
     );
   }
 }
@@ -403,13 +512,27 @@ List<List<String>> _rows(String text, String? separator) {
 
 /// Some programs end every line with a separator.
 List<List<String>> _withoutLastEmpty(List<List<String>> rows) {
-  final width = _usualWidth(rows);
+  var width = _usualWidth(rows);
   final usual = rows.where((r) => r.length == width);
-  if (width < 2 || usual.any((r) => r.last.trim().isNotEmpty)) return rows;
+  if (width >= 2 && usual.every((r) => r.last.trim().isEmpty)) width--;
   return [
     for (final r in rows)
-      if (r.length == width) r.sublist(0, width - 1) else r,
+      if (r.length == width + 1 && r.last.trim().isEmpty)
+        r.sublist(0, width)
+      else
+        r,
   ];
+}
+
+/// The loggers of Campbell Scientific write four lines above the values, the
+/// titles on the second one, the units on the third.
+List<List<String>> _withoutCampbellHeader(
+  List<List<String>> rows,
+  List<String> notes,
+) {
+  if (rows.length < 5 || rows.first.first.trim() != 'TOA5') return rows;
+  notes.add('header of a Campbell Scientific logger recognised');
+  return [rows[1], rows[2], ...rows.skip(4)];
 }
 
 int _usualWidth(List<List<String>> rows) {

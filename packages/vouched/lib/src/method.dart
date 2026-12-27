@@ -46,10 +46,10 @@ final List<Method> methods = List.unmodifiable([
   Method(
     'gap.limit',
     meaning:
-        'A silence is a gap beyond 2.5 usual intervals, or beyond 6 robust '
-        'standard deviations of the interval if that is longer.',
+        'A silence is a gap beyond 2.5 usual intervals, or beyond the usual '
+        'interval plus 6 robust standard deviations if that is longer.',
     choice:
-        'Both figures are ours. If more than 5% of intervals exceed the '
+        'Both figures were chosen here. If more than 5% of intervals exceed the '
         'limit, or if they vary by more than 30%, the signal is irregular '
         'by nature and the limit becomes 3 times the 99th percentile.',
   ),
@@ -68,9 +68,29 @@ final List<Method> methods = List.unmodifiable([
         'too few neighbours between two silences is held against what came '
         'before, with room for the usual step at each missing sample. The '
         'deviation is never taken smaller than the usual step from one sample '
-        'to the next, or the usual noise. On a signal that slopes, the slope '
-        'drawn by the neighbours is taken out first, when that shows a jump a '
-        'quarter smaller at least.',
+        'to the next, or the usual noise. A value within 3 samples of a spike '
+        'is judged again without it. On a signal that slopes, the slope '
+        'drawn by the neighbours is taken out first, when that shows a spike a '
+        'quarter smaller at least. When more than one sample in 20 would be '
+        'marked, and half of them are values the signal takes often, the '
+        'median change becomes the smallest deviation, unless it is wider '
+        'than what the other values cover.',
+  ),
+  Method(
+    'spike.run',
+    meaning:
+        'Two or three wrong values in a row spread their window, and hide one '
+        'another. They are spikes together when the whole run leaves the '
+        'range between what comes before and what comes after.',
+    source:
+        'Davies and Gather, 1993, J Am Stat Assoc, 88(423), on outliers that '
+        'mask one another. Fried, 2004, J Nonparametr Stat, 16, 313-328, '
+        'takes them out of a signal with trends in another way.',
+    choice:
+        'The rule was made here. The run has to stand 4 times further than a value '
+        'alone, because real peaks also last two or three samples. It is not '
+        'used on a signal at rest, such as rain, nor when five runs or more '
+        'have the same size: a pump that starts is not a fault.',
   ),
   Method(
     'stuck.geometric',
@@ -82,7 +102,7 @@ final List<Method> methods = List.unmodifiable([
         'Schilling, 1990, Coll Math J, 21(3), 196-207, on the longest run '
         'of equal results.',
     choice:
-        'One in a million is ours, and so is the floor: 5 samples, and 3 '
+        'One in a million was chosen here, and so was the floor: 5 samples, and 3 '
         'times the longest usual run. The longest 1% of runs are left out '
         'of the estimate, because one of them may be the fault. A run '
         'that comes back at the same value is taken for a calm moment, and '
@@ -98,8 +118,56 @@ final List<Method> methods = List.unmodifiable([
         '"nothing", lies more than 10 interquartile ranges away from the '
         'other values, and the signal does not usually go half as far.',
     choice:
-        'The list of codes and the distance are ours. Codes that a sensor '
-        'may really measure, such as 999, only make the value suspect.',
+        'The list of codes and the distance were chosen here. Codes that a sensor '
+        'may really measure, such as 999, only make the value suspect. So '
+        'does the lowest or the highest value, when it is a whole number that '
+        'comes back 3 times at least, and stands as far, or alone: the space '
+        'around it is 5 times wider than any other, and it comes after any '
+        'value, not only after those near it. One that fills more than half of '
+        'the signal is where it rests, unless it alone is below 0.',
+  ),
+  Method(
+    'sight.spike',
+    meaning:
+        'The size of a spike of one value that the spike check sees at 9 '
+        'places out of 10 in this series, worked out from the neighbours at '
+        'about 2000 places.',
+    source:
+        'Currie, 1968, Anal Chem, 40(3), 586-593, on the limit of detection '
+        'of a measurement. Baarda, 1968, Publ Geod, 2(5), on the smallest '
+        'error that a test can find in a network of measurements.',
+    choice:
+        'Bringing it to each series of a sensor is new here. It is worked out '
+        'from the rule, not from trials, and holds for a spike that falls '
+        'anywhere: real faults prefer the restless moments and the edges of '
+        'silences, and are seen less often.',
+  ),
+  Method(
+    'review.effect',
+    meaning:
+        'The parts of the series to look at come in the order of what the '
+        'doubted values change to their mean, highest or lowest value.',
+    source:
+        'Selective editing in official statistics ranks records in the same '
+        'spirit: Di Zio and Guarnera, 2013, J Off Stat, 29.',
+    choice:
+        'A part is listed when a result moves by more than a tenth of what '
+        'the signal usually covers in such a part.',
+  ),
+  Method(
+    'excursion.jumps',
+    meaning:
+        'The signal jumps to a level far from its usual one, and does not '
+        'stay. The values are kept, and listed for a person.',
+    source:
+        'Schmidt and others, 2023, Environ Model Softw, 169, 105809: the '
+        'functions flagOffset and flagPlateau of SaQC look for the same.',
+    choice:
+        'Large is more than twice what the signal usually covers in a day, an '
+        'hour or a minute, and more than 20 times its noise. The usual level '
+        'is the median of the 30 days, hours or minutes on each side. A stay '
+        'at the very start or end of the series is listed when it lasts at most '
+        'a tenth of it.',
   ),
   Method(
     'mean.time_weighted',

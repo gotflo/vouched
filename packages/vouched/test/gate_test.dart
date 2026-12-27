@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:test/test.dart';
 import 'package:vouched/vouched.dart';
 
@@ -68,13 +70,24 @@ void main() {
     expect(out.last.isGood, isTrue);
   });
 
-  test('the memory does not grow with the stream', () {
-    final gate = Gate();
-    final s = vibration(1);
-    for (var i = 0; i < 60000; i++) {
-      gate.add(s.at(i), (i * 7919 % 101) / 10);
+  test('it learns from the last 4096 samples, not from all of them', () {
+    final chance = math.Random(2);
+    final samples = [
+      for (var i = 0; i < 20000; i++)
+        (
+          DateTime.utc(2026).add(Duration(seconds: i)),
+          // The noise grows on the way.
+          chance.nextDouble() * (i < 10000 ? 1 : 10),
+        ),
+    ];
+    var heard = 0, last = 0;
+    final gate = Gate(onLearned: (_) => last = heard);
+    for (final (t, v) in samples) {
+      heard++;
+      gate.add(t, v);
     }
-    expect(gate.rules.learned, isTrue);
+    final recent = Audit.of(samples.sublist(last - 4096, last)).rules;
+    expect(gate.rules.toJson()['spike'], recent.toJson()['spike']);
   });
 
   test('refuses a warm-up too short to learn anything', () {
