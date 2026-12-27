@@ -71,6 +71,7 @@ final class SpikeRule {
     required this.floor,
     this.before = 3,
     this.after = 3,
+    this.slope = false,
   }) : assert(limit > 0 && floor >= 0),
        assert(before >= 0 && after >= 0 && before + after >= 4);
 
@@ -85,6 +86,10 @@ final class SpikeRule {
 
   /// How many are awaited after it. This is the delay of a live verdict.
   final int after;
+
+  /// Whether the slope drawn by the neighbours is taken out before the value
+  /// is compared with them. It needs three neighbours on each side.
+  final bool slope;
 }
 
 /// What a signal is checked against. Learned from data, or written by hand.
@@ -147,6 +152,7 @@ final class Rules {
               floor: get<num>(spike, 'floor')!.toDouble(),
               before: get<int>(spike, 'before') ?? 3,
               after: get<int>(spike, 'after') ?? 3,
+              slope: get<bool>(spike, 'slope') ?? false,
             ),
       stuckAfter: get<int>(json, 'stuck_after'),
       restsAt: number('rests_at'),
@@ -315,6 +321,7 @@ final class Rules {
         'floor': s.floor,
         'before': s.before,
         'after': s.after,
+        if (s.slope) 'slope': true,
       },
     'stuck_after': ?stuckAfter,
     'rests_at': ?restsAt,

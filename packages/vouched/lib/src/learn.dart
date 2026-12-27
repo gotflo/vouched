@@ -549,6 +549,41 @@ final class _Timing {
   );
 }
 
+/// The step the signal usually takes from one sample to the next. The smallest
+/// difference between two values is not enough: a few values written with one
+/// more decimal make it ten times too small. The median change can be the fault
+/// itself, so it stops at 10 times the usual space between two values, and it is
+/// not used for a signal at rest.
+///
+/// Past those 10 times, the signal does not step, it slopes. Once the [slopes]
+/// are taken out, only the rest of each change counts.
+double _usualStep(Float64List x, _Levels levels, [Float64List? slopes]) {
+  if (levels.share >= 0.5) return levels.step;
+  final values = levels.values;
+  final tiny = math.max(values.first.abs(), values.last.abs()) * 1e-9;
+  double? usual(double Function(int i) change) {
+    final some = Float64List(x.length);
+    var n = 0;
+    for (var i = 1; i < x.length; i++) {
+      final c = change(i);
+      if (c > tiny) some[n++] = c;
+    }
+    return n == 0 ? null : quantileOf(Float64List.sublistView(some, 0, n), 0.5);
+  }
+
+  final spaces = <double>[
+    for (var i = 1; i < values.length; i++)
+      if (values[i] - values[i - 1] > tiny) values[i] - values[i - 1],
+  ]..sort();
+  final change = usual((i) => (x[i] - x[i - 1]).abs());
+  if (change == null || spaces.isEmpty) return levels.step;
+  final space = math.max(levels.step, median(spaces));
+  if (change <= 10 * space) return math.max(levels.step, change);
+  if (slopes == null) return 10 * space;
+  final rest = usual((i) => (x[i] - x[i - 1] - slopes[i - 1]).abs()) ?? space;
+  return rest.clamp(space, 10 * space);
+}
+
 ({SpikeRule? rule, Setting setting}) _spike(
   List<int> us,
   Float64List x,
@@ -563,78 +598,93 @@ final class _Timing {
 
   const reach = 3;
   final n = x.length;
-  final away = Float64List(n), own = Float64List(n);
+  // Each value against its neighbours as they are, then against the line they
+  // draw: on a slope the neighbours spread out, and a jump hides among them.
+  final flat = _Distances(n), sloped = _Distances(n);
+  final slopes = Float64List(n);
   final window = SmallWindow(2 * reach + 1);
   bool joined(int i) => gap == null || apart(us[i - 1], us[i]).abs() <= gap;
   for (var i = 0; i < n; i++) {
-    window
-      ..clear()
-      ..add(x[i]);
-    for (var k = i; k > 0 && i - k < reach && joined(k); k--) {
-      window.add(x[k - 1]);
+    var from = i, to = i;
+    while (from > 0 && i - from < reach && joined(from)) {
+      from--;
     }
-    for (var k = i + 1; k < n && k - i <= reach && joined(k); k++) {
+    while (to + 1 < n && to - i < reach && joined(to + 1)) {
+      to++;
+    }
+    if (to - from + 1 < 4) continue;
+    window.clear();
+    for (var k = from; k <= to; k++) {
       window.add(x[k]);
     }
-    if (window.length < 4) continue;
-    window.compute();
-    away[i] = (x[i] - window.middle).abs();
-    own[i] = madToSd * window.deviation;
+    flat.set(i, x[i], window);
+    if (i - from < reach || to - i < reach) {
+      sloped.set(i, x[i], window);
+      continue;
+    }
+    final slope = middleOf(
+      (x[i + 1] - x[i - 1]) / 2,
+      (x[i + 2] - x[i - 2]) / 4,
+      (x[i + 3] - x[i - 3]) / 6,
+    );
+    slopes[i] = slope;
+    window.clear();
+    for (var k = from; k <= to; k++) {
+      window.add(x[k] - slope * (k - i));
+    }
+    sloped.set(i, x[i], window);
   }
-  final floor = math.max(levels.step, madToSd * median(away.toList()..sort()));
-  final scores = Float64List(n);
-  for (var i = 0; i < n; i++) {
-    scores[i] = away[i] / math.max(own[i], floor);
-  }
-  // The largest may be the fault itself.
-  final usual = quantile((scores.toList()..sort())..length = n - 1, 0.99);
-  final limit = (1.5 * usual).clamp(3.0, 10.0);
+  // The slope is taken out when that lets a jump show that is smaller by a
+  // quarter at least.
+  final a = flat.judge(levels, _usualStep(x, levels));
+  final b = sloped.judge(levels, _usualStep(x, levels, slopes));
+  final slope = b.visible < 0.75 * a.visible;
+  final j = slope ? b : a;
+  // The wide limit tells whether peaks are the signal. Kept as it is, it lets
+  // plain faults through as soon as the noise comes and goes.
+  final usual = j.usual, limit = math.min(j.limit, 5.0), floor = j.floor;
 
   final smallest = limit * floor;
   if (!smallest.isFinite) {
     return off('the values are too large to be compared');
   }
-
-  var flagged = 0, alone = 0;
-  for (var i = 0; i < n; i++) {
-    if (scores[i] <= limit) continue;
-    flagged++;
-    final before = i > 0 && scores[i - 1] > limit;
-    final after = i + 1 < n && scores[i + 1] > limit;
-    if (!before && !after) alone++;
-  }
   // An anomaly is rare. When jumps come back all the time, the question is
   // whether they are the signal itself.
-  if (flagged > math.max(4, 0.01 * n)) {
-    if (alone < flagged / 2) {
-      return off(
-        '${percent(flagged / n)} of samples belong to sharp peaks several '
-        'samples wide: they are the signal, not a fault',
-      );
-    }
-    if (levels.share >= 0.5) {
-      return off(
-        'the signal rests at ${number(levels.most)} most of the time: a jump is '
-        'its normal way to speak',
-      );
-    }
+  if (j.peaks) {
+    return off(
+      '${percent(j.flagged / n)} of samples belong to sharp peaks several '
+      'samples wide: they are the signal, not a fault',
+    );
   }
+  if (j.rests) {
+    return off(
+      'the signal rests at ${number(levels.most)} most of the time: a jump is '
+      'its normal way to speak',
+    );
+  }
+  final near = slope ? 'the line their neighbours draw' : 'their neighbours';
   final range = quantile(levels.sorted, 0.99) - quantile(levels.sorted, 0.01);
   return (
-    rule: SpikeRule(limit: limit, floor: floor, before: reach, after: reach),
+    rule: SpikeRule(
+      limit: limit,
+      floor: floor,
+      before: reach,
+      after: reach,
+      slope: slope,
+    ),
     setting: Setting(
       'spike',
       Decided.learned,
       [
         if (usual < 0.01)
-          'samples hardly leave their neighbours, so the limit is '
+          'samples hardly leave $near, so the limit is '
               '${number(limit)} deviations'
         else if (usual > limit)
-          'more than 1% of samples stand far from their neighbours, so the '
+          'more than 1% of samples stand far from $near, so the '
               'limit is the highest one, ${number(limit)} deviations'
         else
-          '99% of samples stay within ${number(usual)} deviations of their '
-              'neighbours, so the limit is ${number(limit)}',
+          '99% of samples stay within ${number(usual)} deviations of '
+              '$near, so the limit is ${number(limit)}',
         ', and never less than ${number(smallest)} in the unit of the signal',
         if (range > 0 && smallest > range)
           ', which is more than its usual range: smaller jumps stay unseen',
@@ -642,4 +692,66 @@ final class _Timing {
       method: 'spike.hampel',
     ),
   );
+}
+
+/// How far each value stands from the middle of its neighbours, and how much
+/// they spread.
+final class _Distances {
+  _Distances(int n) : away = Float64List(n), own = Float64List(n);
+
+  final Float64List away, own;
+
+  void set(int i, double value, SmallWindow window) {
+    window.compute();
+    away[i] = (value - window.middle).abs();
+    own[i] = madToSd * window.deviation;
+  }
+
+  /// The limit these distances lead to, and the smallest jump it lets show.
+  ({
+    double floor,
+    double usual,
+    double limit,
+    int flagged,
+    bool peaks,
+    bool rests,
+    double visible,
+  })
+  judge(_Levels levels, double step) {
+    final n = away.length;
+    final floor = math.max(
+      step,
+      madToSd * quantileOf(Float64List.fromList(away), 0.5),
+    );
+    final scores = Float64List(n), sd = Float64List(n);
+    for (var i = 0; i < n; i++) {
+      sd[i] = math.max(own[i], floor);
+      scores[i] = away[i] / sd[i];
+    }
+    // The largest may be the fault itself.
+    final usual = quantileOf(Float64List.fromList(scores), 0.99, spared: 1);
+    final limit = (1.5 * usual).clamp(3.0, 10.0);
+
+    var flagged = 0, alone = 0;
+    for (var i = 0; i < n; i++) {
+      if (scores[i] <= limit * slack) continue;
+      flagged++;
+      final before = i > 0 && scores[i - 1] > limit * slack;
+      final after = i + 1 < n && scores[i + 1] > limit * slack;
+      if (!before && !after) alone++;
+    }
+    final often = flagged > math.max(4, 0.01 * n);
+    final peaks = often && alone < flagged / 2;
+    final rests = often && !peaks && levels.share >= 0.5;
+    final none = peaks || rests || !(limit * floor).isFinite;
+    return (
+      floor: floor,
+      usual: usual,
+      limit: limit,
+      flagged: flagged,
+      peaks: peaks,
+      rests: rests,
+      visible: none ? double.infinity : limit * quantileOf(sd, 0.5),
+    );
+  }
 }

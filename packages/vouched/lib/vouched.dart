@@ -6,6 +6,7 @@ library;
 
 export 'src/audit.dart' show Audit, Episode;
 export 'src/gate.dart' show Gate;
+export 'src/impact.dart' show Impact;
 export 'src/method.dart' show Method, methods;
 export 'src/reading.dart' show Quality, Reading, Reason, Sample;
 export 'src/rules.dart' show Decided, Question, Rules, Setting, SpikeRule;

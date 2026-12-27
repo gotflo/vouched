@@ -64,9 +64,13 @@ final List<Method> methods = List.unmodifiable([
         'Control Syst Technol, 10(1), for its use on time series.',
     choice:
         'Three neighbours on each side. The limit is 1.5 times the 99th '
-        'percentile of the usual distance, kept between 3 and 10. The '
-        'deviation is never taken smaller than the resolution of the sensor '
-        'or its usual noise.',
+        'percentile of the usual distance, kept between 3 and 5. A value with '
+        'too few neighbours between two silences is held against what came '
+        'before, with room for the usual step at each missing sample. The '
+        'deviation is never taken smaller than the usual step from one sample '
+        'to the next, or the usual noise. On a signal that slopes, the slope '
+        'drawn by the neighbours is taken out first, when that shows a jump a '
+        'quarter smaller at least.',
   ),
   Method(
     'stuck.geometric',

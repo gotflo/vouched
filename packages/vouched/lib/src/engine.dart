@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'flags.dart';
@@ -41,11 +42,15 @@ final class Engine {
 
   final _pending = ListQueue<_Pending>();
   Float64List _ring = Float64List(0);
+  List<int> _times = const [];
   SmallWindow _window = SmallWindow(1);
 
-  /// How many usable values the current stretch holds, and how many of them
-  /// have been judged.
-  int _held = 0, _judged = 0;
+  /// How many usable values were heard, how many of them have been judged, and
+  /// which one opened the current stretch.
+  int _held = 0, _judged = 0, _opening = 0;
+
+  /// Whether a silence came before the current stretch.
+  bool _silent = false;
 
   int? _last, _heard, _astray;
   int _strays = 0, _run = 0;
@@ -68,6 +73,7 @@ final class Engine {
         mask |= Reason.timeBackwards.bit;
       } else {
         _endStretch();
+        _held = _judged = _opening = 0;
         _heard = null;
       }
     } else if (us == _last && !r.sharedTimes) {
@@ -101,6 +107,7 @@ final class Engine {
         final gap?,
       ) when apart(heard, us) > gap.inMicroseconds) {
         _endStretch();
+        _silent = true;
         if (spoke) silence = apart(heard, us);
       }
       if (spoke) _heard = us;
@@ -121,19 +128,26 @@ final class Engine {
       _put(_Pending(us, v, mask, silence, false));
       return;
     }
-    _put(_Pending(us, v, mask, silence, true));
     final size = spike.before + spike.after + 1;
     if (_ring.length != size) {
+      _endStretch();
+      _held = _judged = _opening = 0;
       _ring = Float64List(size);
+      _times = List.filled(size, 0);
       _window = SmallWindow(size);
     }
+    _put(_Pending(us, v, mask, silence, true));
     _ring[_held % size] = v;
+    _times[_held % size] = us;
     _held++;
-    if (_held > spike.after) _judge(spike);
+    if (_held - _opening > spike.after) _judge(spike);
   }
 
   /// Judges what still waits, without its missing neighbours.
-  void close() => _endStretch();
+  void close() {
+    _endStretch();
+    _silent = false;
+  }
 
   void _put(_Pending p) {
     if (_pending.isEmpty && !p.waits) {
@@ -145,20 +159,40 @@ final class Engine {
 
   /// Judges the oldest value that waits. It is always at the head of the line,
   /// because everything ready before it has already left.
-  void _judge(SpikeRule spike) {
+  /// With [past], it is held against what came before the silence.
+  void _judge(SpikeRule spike, {bool past = false}) {
     final i = _judged++;
     final size = _ring.length;
-    final from = i > spike.before ? i - spike.before : 0;
-    final to = i + spike.after < _held ? i + spike.after : _held - 1;
+    var from = math.max(_opening, i - spike.before);
+    final to = math.min(i + spike.after, _held - 1);
+    var floor = spike.floor;
+    if (rules.cadence?.inMicroseconds case final usual?
+        when past && usual > 0) {
+      // With room for how far the signal could have gone in that time, at its
+      // usual pace.
+      from = math.max(0, i - spike.before);
+      final time = apart(_times[from % size], _times[i % size]);
+      floor *= math.max(1, time / usual);
+    }
     if (to - from + 1 >= _fewest) {
+      // On a slope, the neighbours spread out and hide a jump. The slope is
+      // read from the neighbours alone, so the value judged cannot bend it.
+      var slope = 0.0;
+      if (spike.slope && i - from >= 3 && to - i >= 3) {
+        slope = middleOf(
+          (_ring[(i + 1) % size] - _ring[(i - 1) % size]) / 2,
+          (_ring[(i + 2) % size] - _ring[(i - 2) % size]) / 4,
+          (_ring[(i + 3) % size] - _ring[(i - 3) % size]) / 6,
+        );
+      }
       _window.clear();
       for (var k = from; k <= to; k++) {
-        _window.add(_ring[k % size]);
+        _window.add(_ring[k % size] - slope * (k - i));
       }
       _window.compute();
       final own = madToSd * _window.deviation;
-      final sd = own > spike.floor ? own : spike.floor;
-      if ((_ring[i % size] - _window.middle).abs() > spike.limit * sd) {
+      final sd = own > floor ? own : floor;
+      if ((_ring[i % size] - _window.middle).abs() > spike.limit * sd * slack) {
         _pending.first.mask |= Reason.spike.bit;
       }
     }
@@ -170,10 +204,12 @@ final class Engine {
 
   void _endStretch() {
     if (rules.spike case final spike?) {
+      // Too few values between two silences cannot judge one another.
+      final past = _silent && _held - _opening < _fewest;
       while (_judged < _held) {
-        _judge(spike);
+        _judge(spike, past: past);
       }
     }
-    _held = _judged = 0;
+    _opening = _held;
   }
 }

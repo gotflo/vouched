@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'engine.dart';
 import 'flags.dart';
 import 'gate.dart';
+import 'impact.dart';
 import 'learn.dart';
 import 'reading.dart';
 import 'rules.dart';
@@ -268,7 +270,7 @@ final class Audit {
     if (length == 0) throw StateError('There is no sample.');
     return Summary.of(
       readings,
-      from: from ?? this[0].time,
+      from: from ?? _start,
       to: to ?? _end,
       cadence: rules.cadence,
       gap: rules.gap,
@@ -276,16 +278,76 @@ final class Audit {
     );
   }
 
-  /// When the last sample stops counting.
+  /// What the checks change to the mean, the highest and the lowest value, over
+  /// the whole series or from [from] up to [to].
+  Impact impact({DateTime? from, DateTime? to}) {
+    final after = summary(from: from, to: to, minCoverage: 0);
+    final before = Summary.of(
+      [
+        for (var i = 0; i < length; i++)
+          readingOf(
+            _us[i],
+            _raw[i],
+            _raw[i].isFinite ? 0 : _mask[i],
+            0,
+            source,
+          ),
+      ],
+      from: from ?? _start,
+      to: to ?? _end,
+      cadence: rules.cadence,
+      gap: rules.gap,
+      minCoverage: 0,
+    );
+    return Impact(before, after);
+  }
+
+  /// The same series in order of time, when the clock was set back on the way.
+  late final Audit? _sorted = () {
+    final kept = [
+      for (var i = 0; i < length; i++)
+        if (_mask[i] & Reason.timeBackwards.bit == 0) i,
+    ];
+    var back = false;
+    for (var k = 1; k < kept.length && !back; k++) {
+      back = _us[kept[k]] < _us[kept[k - 1]];
+    }
+    if (!back) return null;
+    kept.sort((a, b) {
+      final time = _us[a].compareTo(_us[b]);
+      return time != 0 ? time : a.compareTo(b);
+    });
+    final gap = rules.gap?.inMicroseconds;
+    final a = Audit._(rules, source, false, kept.length);
+    for (final (k, i) in kept.indexed) {
+      a._us[k] = _us[i];
+      a._raw[k] = _raw[i];
+      a._mask[k] = _mask[i];
+      final since = k == 0 ? 0 : apart(a._us[k - 1], a._us[k]);
+      a._silence[k] = gap != null && since > gap ? since : 0;
+    }
+    return a;
+  }();
+
+  /// The earliest sample. It is not the first one when the clock was set back.
+  DateTime get _start =>
+      DateTime.fromMicrosecondsSinceEpoch(_us.reduce(math.min), isUtc: true);
+
+  /// The latest sample, for the same reason.
+  DateTime get _last =>
+      DateTime.fromMicrosecondsSinceEpoch(_us.reduce(math.max), isUtc: true);
+
+  /// When the latest sample stops counting.
   DateTime get _end {
+    final last = _last.microsecondsSinceEpoch;
     var together = 1;
-    while (together < length && _us[length - 1 - together] == _us.last) {
+    while (together < length && _us[length - 1 - together] == last) {
       together++;
     }
     final usual = rules.cadence ?? const Duration(seconds: 1);
     final lasts = (rules.sharedTimes ? usual * together : usual).inMicroseconds;
     return DateTime.fromMicrosecondsSinceEpoch(
-      lasts < apart(_us.last, latest) ? _us.last + lasts : latest,
+      lasts < apart(last, latest) ? last + lasts : latest,
       isUtc: true,
     );
   }
@@ -298,6 +360,10 @@ final class Audit {
   Iterable<Summary> windows(Duration size, {double minCoverage = 0.5}) sync* {
     if (size <= Duration.zero) throw ArgumentError('The window is empty.');
     if (length == 0) return;
+    if (_sorted case final sorted?) {
+      yield* sorted.windows(size, minCoverage: minCoverage);
+      return;
+    }
     final step = size.inMicroseconds;
     int opening(int us) => us - us % step;
     var i = 0;
@@ -340,13 +406,14 @@ final class Audit {
     'source': ?source,
     'samples': length,
     if (length > 0) ...{
-      'from': this[0].time.toIso8601String(),
-      'to': this[length - 1].time.toIso8601String(),
+      'from': _start.toIso8601String(),
+      'to': _last.toIso8601String(),
       'coverage': summary(minCoverage: 0).coverage,
     },
     for (final q in Quality.values) q.name: count(q),
     'reasons': {for (final e in counts.entries) e.key.name: e.value},
     'gaps': episodes.where((e) => e.isGap).length,
+    if (length > 0) 'impact': impact().toJson(),
     if (reversed) 'reversed': true,
     'rules': rules.toJson(),
     'episodes': [for (final e in episodes) e.toJson()],
@@ -386,6 +453,15 @@ final class Audit {
       }
       for (final r in Reason.values) {
         if (counts[r] case final n?) b.writeln('  ${r.label}: $n');
+      }
+      final changes = impact().changes;
+      if (changes.isNotEmpty) {
+        b
+          ..writeln()
+          ..writeln('Without what was found');
+        for (final c in changes) {
+          b.writeln('  $c');
+        }
       }
     }
     b

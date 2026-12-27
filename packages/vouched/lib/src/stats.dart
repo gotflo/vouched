@@ -1,8 +1,13 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Turns a median absolute deviation into a standard deviation, for normal
 /// noise.
 const madToSd = 1.4826;
+
+/// A distance this close above a limit is the limit: 8.17 - 8.14 is stored as a
+/// little more than 3 times 0.01.
+const slack = 1 + 1e-6;
 
 /// The longest time counted, in microseconds: about 292,000 years. It is
 /// written this way to be exact on the Web too.
@@ -31,9 +36,59 @@ double quantile(List<num> sorted, double q) {
 /// The median of [sorted].
 double median(List<num> sorted) => quantile(sorted, 0.5);
 
+/// The same as [quantile] for values in no order, which it moves around. Finding
+/// one rank is much faster than sorting them all. The [spared] largest ones are
+/// left out.
+double quantileOf(Float64List values, double q, {int spared = 0}) {
+  final n = values.length - spared;
+  final x = q * (n - 1);
+  final i = x.floor();
+  _place(values, i);
+  final low = values[i];
+  if (i + 1 >= n) return low;
+  var next = double.infinity;
+  for (var k = i + 1; k < values.length; k++) {
+    if (values[k] < next) next = values[k];
+  }
+  return low + (next - low) * (x - i);
+}
+
+/// Puts the value of rank [k] at its place, the smaller ones before it and the
+/// larger ones after (Hoare, 1961).
+void _place(Float64List v, int k) {
+  var low = 0, high = v.length - 1;
+  while (low < high) {
+    final pivot = middleOf(v[low], v[(low + high) >> 1], v[high]);
+    var i = low, j = high;
+    while (i <= j) {
+      while (v[i] < pivot) {
+        i++;
+      }
+      while (v[j] > pivot) {
+        j--;
+      }
+      if (i > j) break;
+      final t = v[i];
+      v[i++] = v[j];
+      v[j--] = t;
+    }
+    if (k <= j) {
+      high = j;
+    } else if (k >= i) {
+      low = i;
+    } else {
+      return;
+    }
+  }
+}
+
 /// The median absolute deviation around [centre], not scaled.
 double mad(List<num> values, double centre) =>
     median([for (final v in values) (v - centre).abs()]..sort());
+
+/// The middle one of three numbers.
+double middleOf(double a, double b, double c) =>
+    math.max(math.min(a, b), math.min(math.max(a, b), c));
 
 /// The median and deviation of a few values, with no allocation.
 final class SmallWindow {

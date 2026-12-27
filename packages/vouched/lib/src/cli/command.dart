@@ -35,7 +35,7 @@ recognised from the content. When the content does not tell, it asks.
 Exit codes: 0 read, 1 below --good, 2 not read.''';
 
 /// The version printed with `--version`, the same as in pubspec.yaml.
-const version = '0.1.0';
+const version = '0.2.0';
 
 /// What the person asked for.
 final class Options {

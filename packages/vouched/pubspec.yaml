@@ -3,7 +3,7 @@ description: >-
   Sensor readings that say what they are worth. Learns its own checks from the
   data, then flags spikes, stuck sensors, gaps and placeholder codes, with the
   reason.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:
@@ -16,6 +16,8 @@ topics:
 screenshots:
   - description: Three simulated days of a greenhouse. Each fault is named, and left out of the mean.
     path: doc/images/signal.png
+  - description: Two real weeks in a river. The two values that technicians corrected are the two it marks.
+    path: doc/images/river.png
   - description: The report of the command on the same file, with every setting it learned and why.
     path: doc/images/report.png
 
