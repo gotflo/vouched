@@ -32,14 +32,20 @@ void main() {
       expect(list.first.impact.before.max.value, 60);
       expect(list.first.impact.after.max.value, lessThan(21));
       expect('${list.first}', startsWith('2026-03-07  '));
-      expect(audit.report(), contains('Look here first\n  2026-03-07  '));
+      expect(
+        audit.report(),
+        contains(
+          'Look here first: what changes if the marked values are wrong\n'
+          '  2026-03-07  ',
+        ),
+      );
     },
   );
 
   test('a doubt that changes no result is not worth a look', () {
     // A dip in the middle of the range: neither the highest nor the lowest.
     final audit = _days({5 * 144 + 36: 15});
-    expect(audit.count(Quality.suspect), 1);
+    expect(audit.counts, {Reason.spike: 1});
     expect(audit.toReview(), isEmpty);
   });
 
@@ -108,5 +114,19 @@ void main() {
         ),
     ]);
     expect(audit.toReview().map((r) => r.from.day), [3, 9]);
+  });
+
+  test('a list too long to read sends you to the question first', () {
+    // A sensor that gets dirty: far above the others, every day.
+    final audit = _days({for (var d = 0; d < 10; d++) d * 144 + 40: 60.0 + d});
+    expect(audit.rules.questions.map((q) => q.about), ['events']);
+    expect(audit.count(Quality.refused), 0);
+    expect(audit.report(), contains('answer the questions below first'));
+    expect(audit.summary().max.value, 69);
+
+    final answered = Audit.of([
+      for (final r in audit.readings) (r.time, r.raw),
+    ], rules: audit.rules.copyWith(leaveOut: LeaveOut.marked));
+    expect(answered.summary().max.value, lessThan(21));
   });
 }

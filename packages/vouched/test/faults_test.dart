@@ -95,7 +95,7 @@ void main() {
       v[500] = v[501] = v[502] = 0;
       final s = Signal('', second, v);
       final a = Audit.of(s.samples);
-      expect(a[500].value, 0);
+      expect(a[500].raw, 0);
       expect(a.rules.questions.single.about, 'zero');
       expect('${a.rules.questions.single}', startsWith('0 appears 3 times'));
       final b = Audit.of(s.samples, placeholders: {0});

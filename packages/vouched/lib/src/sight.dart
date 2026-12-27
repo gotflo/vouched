@@ -78,7 +78,8 @@ Sight look(Rules rules, Float64List values, List<int> starts) {
   double? smallest, run;
   if (rule != null) {
     final size = rule.before + rule.after + 1;
-    final window = SmallWindow(size);
+    // Six values stand around a run, whatever the rule says.
+    final window = SmallWindow(math.max(size, 6));
     final needed = <double>[], together = <double>[], spreads = <double>[];
     // One place in each part of the series, never at a fixed pace: every 24
     // hours, all the places would fall at the same time of the day.
@@ -111,7 +112,9 @@ Sight look(Rules rules, Float64List values, List<int> starts) {
             ..add(math.max(left, right) - low)
             ..add(high - math.min(left, right));
         }
-        final slope = rule.slope ? slopeAt(values, i) : 0.0;
+        final slope = rule.slope && rule.before >= 3 && rule.after >= 3
+            ? slopeAt(values, i)
+            : 0.0;
         for (final way in const [1.0, -1.0]) {
           window.clear();
           for (var j = i - rule.before; j <= i + rule.after; j++) {

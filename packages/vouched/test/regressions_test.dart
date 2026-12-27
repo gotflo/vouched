@@ -140,13 +140,16 @@ void main() {
   });
 
   group('codes that may be real', () {
-    test('999 ppm is doubted and asked about, not erased', () {
+    test('999 ppm is asked about, left out, and never lost', () {
       final r = Random(1);
       final v = <double?>[for (var i = 0; i < 500; i++) 400.0 + r.nextInt(50)];
       v[200] = 999;
       final a = Audit.of(every(minute, v));
-      expect(a[200].value, 999);
+      expect((a[200].value, a[200].raw), (null, 999));
       expect(a[200].reasons, [Reason.maybePlaceholder]);
+      final kept = Audit.of(every(minute, v), leaveOut: LeaveOut.nothing);
+      expect(kept[200].value, 999);
+      expect(kept.summary().max.value, 999);
       expect(a.rules.questions.single.about, 'code');
       final told = Audit.of(every(minute, v), placeholders: {999});
       expect(told[200].value, isNull);
@@ -445,7 +448,7 @@ void main() {
             21 + ({50, 120, 200}.contains(i) ? jump : 0),
           ),
       ]);
-      expect(audit.count(Quality.suspect), 3, reason: '$jump');
+      expect(audit.counts, {Reason.spike: 3}, reason: '$jump');
       expect(audit[50].isGood, isFalse);
     }
   });
@@ -669,18 +672,22 @@ void main() {
     // 57 or 58, and one time in ten something from 0 to 3.
     final chance = Random(5);
     var high = false;
-    final audit = Audit.of(
-      every(second, [
-        for (var i = 0; i < 20000; i++)
-          if (i % 10 == 5)
-            chance.nextInt(4).toDouble()
-          else if ((high = chance.nextInt(40) == 0 ? !high : high))
-            58.0
-          else
-            57.0,
-      ]),
-    );
-    expect(audit.summary().mean.value, closeTo(57.5, 0.2));
+    final said = [
+      for (var i = 0; i < 20000; i++)
+        if (i % 10 == 5)
+          chance.nextInt(4).toDouble()
+        else if ((high = chance.nextInt(40) == 0 ? !high : high))
+          58.0
+        else
+          57.0,
+    ];
+    // So many that they are asked about before anything is left out.
+    final audit = Audit.of(every(second, said));
+    expect(audit.counts[Reason.spike], closeTo(2000, 20));
+    expect(audit.rules.questions.map((q) => q.about), ['many_spikes']);
+    expect(audit.summary().mean.value, lessThan(53));
+    final answered = Audit.of(every(second, said), leaveOut: LeaveOut.marked);
+    expect(answered.summary().mean.value, closeTo(57.5, 0.2));
   });
 
   test('a whole number one step away is not taken for a code', () {
@@ -696,5 +703,33 @@ void main() {
     );
     expect(audit.rules.doubtful, isEmpty);
     expect(audit.summary().max.value, 33);
+  });
+
+  test('huge values leave no infinity in the JSON', () {
+    final chance = Random(5);
+    for (var k = 0; k < 400; k++) {
+      var t = DateTime.utc(2026);
+      final audit = Audit.of([
+        for (var i = 0; i < 30 + k % 60; i++)
+          (
+            t = t.add(Duration(minutes: chance.nextInt(40) == 0 ? 600 : 1)),
+            switch (chance.nextInt(25)) {
+              0 => chance.nextBool() ? 1e308 : -1e308,
+              1 => null,
+              _ => chance.nextInt(4) * 0.1,
+            },
+          ),
+      ]);
+      expect(() => jsonEncode(audit.toJson()), returnsNormally);
+    }
+  });
+
+  test('huge values of both signs still have a mean', () {
+    final audit = Audit.of([
+      for (var i = 0; i < 60; i++)
+        (DateTime.utc(2026).add(minute * i), i.isEven ? 1.7e308 : -1.7e308),
+    ], leaveOut: LeaveOut.nothing);
+    expect(audit.summary().mean.value!.abs(), lessThan(1e307));
+    expect(() => jsonEncode(audit.toJson()), returnsNormally);
   });
 }

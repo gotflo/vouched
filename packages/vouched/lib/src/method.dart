@@ -77,6 +77,20 @@ final List<Method> methods = List.unmodifiable([
         'than what the other values cover.',
   ),
   Method(
+    'spike.sure',
+    meaning:
+        'A spike is surely wrong, and left out, when it stands 5 times beyond '
+        'its limit from the values before and after it, 3 times farther than '
+        'the farthest of them, and comes back at once: no neighbour lies '
+        'between a fifth and four fifths of the way.',
+    choice:
+        'The figures are mine, tried on real sensors. Nothing is sure in a '
+        'signal that rests at one value, or whose short peaks keep coming '
+        'back, or with more than one value in 20 marked as a spike. Nor in one '
+        'that goes that far 3 times or more on the same side, and more than '
+        'once in 2,000 samples: these may be events.',
+  ),
+  Method(
     'spike.run',
     meaning:
         'Two or three wrong values in a row spread their window, and hide one '
@@ -175,17 +189,18 @@ final List<Method> methods = List.unmodifiable([
         'Each value counts for the time until the next one. A value before '
         'a gap counts for one usual interval, never for the gap.',
     choice:
-        'Suspect and refused values are left out, and their time counts as '
-        'not measured.',
+        'Refused values are left out, and their time counts as not measured. '
+        'The mean is suspect when suspect values hold more than a twentieth '
+        'of the time measured.',
   ),
   Method(
     'extreme.minimum',
     meaning: 'The smallest value of the window.',
-    choice: 'Suspect and refused values are left out.',
+    choice: 'Refused values are left out. It is suspect when its value is.',
   ),
   Method(
     'extreme.maximum',
     meaning: 'The largest value of the window.',
-    choice: 'Suspect and refused values are left out.',
+    choice: 'Refused values are left out. It is suspect when its value is.',
   ),
 ]);

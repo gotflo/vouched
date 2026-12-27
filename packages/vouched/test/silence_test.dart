@@ -29,7 +29,11 @@ void main() {
     final samples = _soil({350: 124.8});
     final audit = Audit.of(samples);
     expect(_spikes(audit.readings), [_at(350)]);
-    expect(audit.summary().max.value, lessThan(20));
+    // Alone, it may be a new level: it is marked, and says so in the result.
+    expect(audit.summary().max.value, 124.8);
+    expect(audit.summary().max.quality, Quality.suspect);
+    final strict = Audit.of(samples, leaveOut: LeaveOut.marked);
+    expect(strict.summary().max.value, lessThan(20));
 
     final gate = Gate.withRules(audit.rules);
     final live = [

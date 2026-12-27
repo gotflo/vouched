@@ -152,11 +152,16 @@ final class Audit {
   /// Checks [samples]. Give [min] and [max] if you know what is physically
   /// possible, and [placeholders] if the sensor has its own code for
   /// "nothing". Everything else is learned, unless you give [rules].
+  ///
+  /// What is surely wrong is left out of the results. What is only doubtful is
+  /// marked and stays in, and [toReview] says where to look. [leaveOut] changes
+  /// that.
   factory Audit.of(
     Iterable<Sample> samples, {
     double? min,
     double? max,
     Set<double> placeholders = const {},
+    LeaveOut? leaveOut,
     Rules? rules,
     String? source,
   }) {
@@ -171,6 +176,7 @@ final class Audit {
       min: min,
       max: max,
       placeholders: placeholders,
+      leaveOut: leaveOut,
       rules: rules,
       source: source,
     );
@@ -184,6 +190,7 @@ final class Audit {
     double? min,
     double? max,
     Set<double> placeholders = const {},
+    LeaveOut? leaveOut,
     Rules? rules,
     String? source,
   }) {
@@ -197,8 +204,9 @@ final class Audit {
     final x = Float64List.fromList(
       reversed ? values.reversed.toList() : values,
     );
-    final used =
+    var used =
         rules ?? learn(us, x, min: min, max: max, placeholders: placeholders);
+    if (leaveOut != null) used = used.copyWith(leaveOut: leaveOut);
     final a = Audit._(used, source, reversed, x.length);
     var i = 0;
     final engine = Engine(used, (t, raw, mask, silence) {
@@ -234,13 +242,21 @@ final class Audit {
           _mask[k] |= stuck;
         }
       }
+      // Once the end of a run is left out, so is all of it.
+      if (doubted && _mask[i] & leftOut != 0) {
+        for (var k = i - 1; k >= 0; k--) {
+          if (_mask[k] & ~judged != 0) continue;
+          if (_raw[k] != _raw[i] || _mask[k] & leftOut != 0) break;
+          _mask[k] |= leftOut;
+        }
+      }
       if (doubted || _mask[i] == 0) inside = doubted;
     }
   }
 
   /// The verdicts that leave a value in the signal, only doubted.
   static final _doubted =
-      Reason.stuck.bit | Reason.spike.bit | Reason.learning.bit;
+      Reason.stuck.bit | Reason.spike.bit | Reason.learning.bit | leftOut;
 
   static bool _isReversed(List<int> us) {
     var back = 0, forth = 0;
@@ -284,6 +300,18 @@ final class Audit {
     final n = <Reason, int>{};
     for (final m in _mask) {
       if (m == 0) continue;
+      for (final r in reasonsOf(m)) {
+        n[r] = (n[r] ?? 0) + 1;
+      }
+    }
+    return n;
+  }();
+
+  /// The same, for those left out of the results.
+  late final Map<Reason, int> _out = () {
+    final n = <Reason, int>{};
+    for (final m in _mask) {
+      if (worstOf(m) != Quality.refused) continue;
       for (final r in reasonsOf(m)) {
         n[r] = (n[r] ?? 0) + 1;
       }
@@ -366,8 +394,8 @@ final class Audit {
   }
 
   /// The same, when only the samples from place [first] up to [end] matter.
-  /// Without [refused], the first side leaves out the refused values too: only
-  /// the doubted ones make a difference.
+  /// Without [refused], it is the marked values that make the difference: both
+  /// sides leave out what cannot be used, and the second one all that is marked.
   Impact _impact(
     int first,
     int end,
@@ -393,7 +421,11 @@ final class Audit {
           source,
         ),
       ),
-      sum((i) => this[i]),
+      sum(
+        (i) => refused || _mask[i] & ~Reason.learning.bit == 0
+            ? this[i]
+            : readingOf(_us[i], _raw[i], _mask[i] | leftOut, 0, source),
+      ),
     );
   }
 
@@ -533,9 +565,9 @@ final class Audit {
     return look(rules, Float64List.fromList(values), starts);
   }();
 
+  /// Whether the sensor gave a value there, wrong or not.
   bool _isUsable(int i) =>
-      worstOf(_mask[i]) != Quality.refused &&
-      _mask[i] & Reason.maybePlaceholder.bit == 0;
+      _mask[i] & (refusing | Reason.maybePlaceholder.bit) == 0;
 
   /// The times when the signal jumps to a level far from its usual one, and does
   /// not stay: a sensor out of its water, a loose wire, or a real event. One
@@ -766,6 +798,7 @@ final class Audit {
     },
     for (final q in Quality.values) q.name: count(q),
     'reasons': {for (final e in counts.entries) e.key.name: e.value},
+    'left_out': {for (final e in _out.entries) e.key.name: e.value},
     'gaps': episodes.where((e) => e.isGap).length,
     if (length > 0) 'impact': impact().toJson(),
     'sight': sight.toJson(),
@@ -775,6 +808,16 @@ final class Audit {
     'rules': rules.toJson(),
     'episodes': [for (final e in episodes) e.toJson()],
   };
+
+  /// What became of the [n] values marked for this reason, when it can differ.
+  String _fate(Reason r, int n) {
+    if (r.quality != Quality.suspect || r == Reason.timeRepeated) return '';
+    return switch (_out[r] ?? 0) {
+      0 => ', kept',
+      final out when out == n => ', left out',
+      final out => ', $out left out',
+    };
+  }
 
   @override
   String toString() =>
@@ -819,13 +862,15 @@ final class Audit {
         b.writeln('  gap: ${gaps.length}, ${span(all)} in all');
       }
       for (final r in Reason.values) {
-        if (counts[r] case final n?) b.writeln('  ${r.label}: $n');
+        if (counts[r] case final n?) {
+          b.writeln('  ${r.label}: $n${_fate(r, n)}');
+        }
       }
       final changes = impact().changes;
       if (changes.isNotEmpty) {
         b
           ..writeln()
-          ..writeln('Without what was found');
+          ..writeln('Without what was left out');
         for (final c in changes) {
           b.writeln('  $c');
         }
@@ -835,7 +880,9 @@ final class Audit {
     if (review.isNotEmpty) {
       b
         ..writeln()
-        ..writeln('Look here first');
+        ..writeln(
+          'Look here first: what changes if the marked values are wrong',
+        );
       for (final r in review.take(5)) {
         b.writeln('  ${r.describe(zone: zone)}');
       }
@@ -845,9 +892,11 @@ final class Audit {
       // Nobody looks at every day of a year.
       final parts = (_sorted ?? this)._slices(_usualWindow!).length;
       if (review.length > 5 && review.length > 0.2 * parts) {
+        const faults = {'events', 'many_spikes'};
+        final asked = rules.questions.any((q) => faults.contains(q.about));
         b.writeln(
-          '  That is ${percent(review.length / parts)} of the series: these '
-          'checks may not suit it',
+          '  That is ${percent(review.length / parts)} of the series: '
+          '${asked ? 'answer the questions below first' : 'these checks may not suit it'}',
         );
       }
     }

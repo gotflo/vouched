@@ -68,9 +68,12 @@ final class Summary {
 
   /// Sums up the [readings] dated from [from] up to [to], [to] excluded.
   ///
-  /// The time after a suspect or refused reading, or inside a gap, counts as
-  /// not measured. Below [minCoverage], there is no result: a mean over a
-  /// tenth of the window is not the mean of the window.
+  /// The time after a refused reading, or inside a gap, counts as not measured.
+  /// A suspect reading counts, unless its time is the one before, repeated: a
+  /// highest or lowest value that is suspect says so, and so does the mean when
+  /// suspect readings hold more than a twentieth of the time. Below
+  /// [minCoverage], there is no result: a mean over a tenth of the window is not
+  /// the mean of the window.
   ///
   /// [cadence] and [gap] come from the rules. Without them, the median
   /// interval is used, and 2.5 times that.
@@ -114,7 +117,10 @@ final class Summary {
     var mean = 0.0, weight = 0.0;
     var used = 0, seen = 0;
     double? low, high;
+    Reading? lowest, highest;
     var unchecked = false;
+    var doubted = 0.0;
+    final doubts = <Reason>{};
     final bySource = <String, double>{};
     var i = 0;
     while (i < all.length && at(i) < end) {
@@ -141,17 +147,30 @@ final class Summary {
         if (inside) seen++;
         final v = r.value;
         final kept =
-            r.quality == Quality.good || r.quality == Quality.unchecked;
+            r.quality != Quality.refused &&
+            !r.reasons.contains(Reason.timeRepeated);
         if (v == null || !kept) continue;
         if (!inside && part == 0) continue;
         if (inside) used++;
         unchecked |= r.quality == Quality.unchecked;
-        low = low == null ? v : math.min(low, v);
-        high = high == null ? v : math.max(high, v);
+        if (low == null || v < low) {
+          low = v;
+          lowest = r;
+        }
+        if (high == null || v > high) {
+          high = v;
+          highest = r;
+        }
         if (part == 0) continue;
         weight += part;
-        // Step by step, so that huge values do not overflow in a sum.
-        mean += (v - mean) * (part / weight);
+        if (r.quality == Quality.suspect) {
+          doubted += part;
+          doubts.addAll(r.reasons);
+        }
+        // Step by step, so that huge values do not overflow in a sum, nor in
+        // the distance between two of them.
+        final step = v - mean, share = part / weight;
+        mean += step.isFinite ? step * share : v * share - mean * share;
         if (r.source case final s?) {
           bySource[s] = (bySource[s] ?? 0) + part;
         }
@@ -161,21 +180,29 @@ final class Summary {
     // As decimals: the whole of time is longer than an integer can count.
     final coverage = math.min(1.0, weight / (end.toDouble() - start));
     final enough = weight > 0 && coverage >= minCoverage;
-    Reading result(double? v, String method) => Reading(
-      time: to,
-      value: enough ? v : null,
-      quality: !enough
-          ? Quality.refused
-          : unchecked
-          ? Quality.unchecked
-          : Quality.good,
-      reasons: [
-        if (!enough) Reason.lowCoverage else if (unchecked) Reason.learning,
-      ],
-      source: bySource.length == 1 ? bySource.keys.single : null,
-      method: method,
-      coverage: coverage,
-    );
+    Reading result(double? v, String method, Iterable<Reason> doubts) =>
+        Reading(
+          time: to,
+          value: enough ? v : null,
+          quality: !enough
+              ? Quality.refused
+              : doubts.isNotEmpty
+              ? Quality.suspect
+              : unchecked
+              ? Quality.unchecked
+              : Quality.good,
+          reasons: [
+            if (!enough)
+              Reason.lowCoverage
+            else ...[
+              ...doubts,
+              if (unchecked) Reason.learning,
+            ],
+          ],
+          source: bySource.length == 1 ? bySource.keys.single : null,
+          method: method,
+          coverage: coverage,
+        );
     return Summary._(
       from,
       to,
@@ -186,11 +213,20 @@ final class Summary {
       },
       used,
       seen,
-      result(weight > 0 ? mean : null, 'mean.time_weighted'),
-      result(low, 'extreme.minimum'),
-      result(high, 'extreme.maximum'),
+      result(
+        weight > 0 ? mean : null,
+        'mean.time_weighted',
+        doubted > 0.05 * weight ? doubts : const [],
+      ),
+      result(low, 'extreme.minimum', _doubts(lowest)),
+      result(high, 'extreme.maximum', _doubts(highest)),
     );
   }
+
+  static Iterable<Reason> _doubts(Reading? r) =>
+      r != null && r.quality == Quality.suspect
+      ? r.reasons.where((x) => x != Reason.learning)
+      : const [];
 
   /// The window.
   final DateTime from, to;

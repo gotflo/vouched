@@ -9,6 +9,7 @@ export 'src/gate.dart' show Gate;
 export 'src/impact.dart' show Impact, Review;
 export 'src/method.dart' show Method, methods;
 export 'src/reading.dart' show Quality, Reading, Reason, Sample;
-export 'src/rules.dart' show Decided, Question, Rules, Setting, SpikeRule;
+export 'src/rules.dart'
+    show Decided, LeaveOut, Question, Rules, Setting, SpikeRule;
 export 'src/sight.dart' show Sight;
 export 'src/summary.dart' show Summary;

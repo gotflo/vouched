@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../audit.dart';
 import '../reading.dart';
 import '../words.dart';
+import '../rules.dart';
 import 'clock.dart';
 import 'stamp.dart';
 import 'table.dart';
@@ -15,30 +16,34 @@ says how small a fault it can see.
 vouched <file.csv>
 vouched - < file.csv
 
-There is usually nothing to set. Separator, decimal comma, dates, rhythm and noise
-are recognised from the content. When the content does not tell, it stops and asks.
+There is usually nothing to set. Separator, decimal sign, dates, rhythm and
+noise are recognised from the content. When it does not tell, the command stops
+and asks.
 
   --range <min:max>     what is physically possible, such as 20:250, for every
                         column read: add --column to choose one
-  --column <title>      check this column only (can be repeated)
-  --only <title=word>   read only the lines where this column says this word
-  --time <title>        the column that holds the time, or none
+  --column <title>      check this column only (repeatable)
+  --only <title=word>   read only the lines where this column is this word
+  --time <title>        the column that holds the time, or "none"
   --day-first           03/04/26 is the 3rd of April
   --month-first         03/04/26 is the 4th of March
   --year-first          26-03-04 is the 4th of March
   --decimal <, or .>    the sign before the decimals
   --unit <unit>         the unit of a time in numbers: us, ms, s, min or h
   --clock <hh:mm|mm:ss> what 05:12 means
-  --nothing <code>      a value that means "nothing", such as -200 (can be repeated)
+  --nothing <code>      a value that means "nothing", such as -200 (repeatable)
+  --leave-out <what>    what leaves the results: sure (what is surely wrong, the
+                        usual choice), marked (all that is marked) or nothing
+                        (only a known code or a value out of range)
   --flags <out.csv>     write every value with its flag and its reason
   --json                print the report for a program
-  --good <percent>      exit with 1 if a column has a smaller share of good values
+  --good <percent>      exit with 1 if a column has fewer good values
   --help, --version
 
 Exit codes: 0 read, 1 below --good, 2 not read.''';
 
 /// The version printed with `--version`, the same as in pubspec.yaml.
-const version = '0.3.0';
+const version = '0.4.0';
 
 /// What the person asked for.
 final class Options {
@@ -104,6 +109,8 @@ final class Options {
           o.time = next(a);
         case '--nothing':
           o.placeholders.add(numberFor(a, next(a)));
+        case '--leave-out':
+          o.leaveOut = one(a, next(a), LeaveOut.values.asNameMap());
         case '--flags':
           o.flags = next(a);
         case '--good':
@@ -159,6 +166,9 @@ final class Options {
   /// Values that mean "nothing".
   final placeholders = <double>{};
 
+  /// What leaves the results.
+  LeaveOut leaveOut = LeaveOut.sure;
+
   /// Where to write the flags.
   String? flags;
 
@@ -200,6 +210,7 @@ final class Report {
             min: options.min,
             max: options.max,
             placeholders: options.placeholders,
+            leaveOut: options.leaveOut,
             source: key,
           ),
     }, options);

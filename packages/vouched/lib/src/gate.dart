@@ -23,12 +23,15 @@ import 'stats.dart';
 /// One gate follows one sensor: do not share it between two streams.
 final class Gate extends StreamTransformerBase<Sample, Reading> {
   /// A gate that sets itself. [min] and [max] are the limits of what is
-  /// physically possible: only you know them.
+  /// physically possible: only you know them. [leaveOut] says which marked
+  /// values lose their value: those that are surely wrong, unless you say
+  /// otherwise.
   Gate({
     this.source,
     double? min,
     double? max,
     Set<double> placeholders = const {},
+    LeaveOut leaveOut = LeaveOut.sure,
     this.warmUp = 60,
     this.flushAfter,
     this.onLearned,
@@ -40,6 +43,7 @@ final class Gate extends StreamTransformerBase<Sample, Reading> {
          min: min,
          max: max,
          placeholders: placeholders,
+         leaveOut: leaveOut,
          learned: false,
        ) {
     checkRange(min, max);
@@ -209,6 +213,7 @@ final class Gate extends StreamTransformerBase<Sample, Reading> {
       min: _min,
       max: _max,
       placeholders: _codes,
+      leaveOut: _rules.leaveOut,
     );
     // Soon at first, while each new sample teaches a lot, then less often.
     _next = _count + (_count < _pace ? _count : _pace);

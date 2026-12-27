@@ -66,8 +66,8 @@ final _english = _Words(
   code: 'Placeholder code',
   gap: 'Gap',
   day: 'Day',
-  all: 'Mean of everything',
-  kept: 'Mean of good values',
+  all: 'Mean, no check',
+  kept: 'Mean, checked',
   number: (v) => v.toStringAsFixed(1),
 );
 
@@ -79,8 +79,8 @@ final _french = _Words(
   code: 'Code de panne',
   gap: 'Trou',
   day: 'Jour',
-  all: 'Moyenne de tout',
-  kept: 'Moyenne des bonnes valeurs',
+  all: 'Moyenne brute',
+  kept: 'Moyenne vérifiée',
   number: (v) => v.toStringAsFixed(1).replaceAll('.', ','),
 );
 
@@ -362,8 +362,8 @@ Future<void> main(List<String> args) async {
   final said = const HtmlEscape().convert('${run.stdout}'.trim());
   final shown = said.replaceAllMapped(
     RegExp(
-      '^(Found|Without what was found|Look here first|What it can see here|'
-      r'Settings|Where|temperature)$',
+      '^(Found|Without what was left out|Look here first.*|'
+      r'What it can see here|Settings|Where|temperature)$',
       multiLine: true,
     ),
     (m) => '<b>${m[0]}</b>',
@@ -376,7 +376,8 @@ Future<void> main(List<String> args) async {
           : '<div${l.startsWith(' ') ? ' class="in"' : ''}>${l.trim()}</div>',
   ];
   final page = _page(
-    925,
+    // Down to the settings, which nobody needs to see here.
+    815,
     '''
 body { background: #17102a; color: #e9e4f7; padding: 34px 40px; font: 17px/1.45 "Cascadia Mono", Consolas, monospace; }
 .in { padding-left: 5ch; text-indent: -3ch; }

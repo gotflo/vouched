@@ -48,7 +48,7 @@ final class Question {
   const Question(this.about, this.text);
 
   /// What it is about: `constant`, `steady`, `zero`, `code`, `rests`, `peaks`,
-  /// `many_spikes`, `short_events`, `summer_time`, `clock`, `order`,
+  /// `many_spikes`, `short_events`, `events`, `summer_time`, `clock`, `order`,
   /// `two_sensors` or `direction`. This name never changes, so that a program
   /// can write its own sentence.
   final String about;
@@ -63,6 +63,36 @@ final class Question {
   String toString() => text;
 }
 
+/// What is left out of the results, among the values marked. The others stay in,
+/// marked, for a person to look at.
+enum LeaveOut {
+  /// Nothing more than what cannot be used, such as a known code for "nothing".
+  nothing,
+
+  /// What is surely wrong: a spike far beyond the limit that comes back at once
+  /// and is rare, or a value that looks like a code. A stuck value stays in,
+  /// since a calm signal can look the same.
+  sure,
+
+  /// Everything that is marked.
+  marked,
+}
+
+/// How many times beyond its limit a spike stands when it is surely one. On two
+/// networks of real sensors, the results got better with anything from 5 to 15.
+const sureSpike = 5;
+
+/// And how many times farther than the farthest of its neighbours.
+const sureReach = 3;
+
+/// A value that lies between this part of the way and the rest of it, next to a
+/// spike, says that the signal went there and came back: nothing is sure.
+const halfway = 0.2;
+
+/// A signal that stands far away this many times on the same side, and more than
+/// once in this many samples, is telling something: a door, a shower, an effort.
+const fewestEvents = 3, eventsIn = 2000;
+
 /// How spikes are looked for.
 final class SpikeRule {
   /// Creates a rule. [limit] counts robust standard deviations, and [floor] is
@@ -74,6 +104,7 @@ final class SpikeRule {
     this.after = 3,
     this.slope = false,
     this.longest = 3,
+    this.sure = true,
   }) : assert(limit > 0 && floor >= 0),
        assert(longest >= 1),
        assert(before >= 0 && after >= 0 && before + after >= 4);
@@ -97,6 +128,11 @@ final class SpikeRule {
   /// The longest run of wrong values looked for as a whole, never longer than
   /// [after]. With 1, each value is judged alone.
   final int longest;
+
+  /// Whether a spike can be sure at all. False when they come so often that they
+  /// may be the way this signal speaks, or when it rests at one value: they are
+  /// then marked, and kept in the results until a person answers.
+  final bool sure;
 }
 
 /// What a signal is checked against. Learned from data, or written by hand.
@@ -113,6 +149,7 @@ final class Rules {
     this.stuckAfter,
     this.restsAt,
     this.sharedTimes = false,
+    this.leaveOut = LeaveOut.sure,
     this.learned = true,
     List<Setting>? settings,
     this.questions = const [],
@@ -177,6 +214,10 @@ final class Rules {
         throw const FormatException('A spike needs four neighbours or more.');
       }
     }
+    final out = get<String>(json, 'leave_out');
+    if (out != null && !LeaveOut.values.asNameMap().containsKey(out)) {
+      throw FormatException('"leave_out" cannot be $out.');
+    }
     final min = number('min'), max = number('max');
     final stay = get<int>(json, 'stuck_after');
     if (min != null && max != null && min > max) {
@@ -201,10 +242,21 @@ final class Rules {
               after: get<int>(spike, 'after') ?? 3,
               slope: get<bool>(spike, 'slope') ?? false,
               longest: get<int>(spike, 'longest') ?? 1,
+              // Rules older than this setting say it in their own way.
+              sure:
+                  get<bool>(spike, 'sure') ??
+                  (json['rests_at'] == null &&
+                      !maps('questions').any(
+                        (q) => const {
+                          'many_spikes',
+                          'short_events',
+                        }.contains(q['about']),
+                      )),
             ),
       stuckAfter: stay,
       restsAt: number('rests_at'),
       sharedTimes: get<bool>(json, 'shared_times') ?? false,
+      leaveOut: LeaveOut.values.asNameMap()[out] ?? LeaveOut.sure,
       learned: get<bool>(json, 'learned') ?? json.keys.any(_checks.contains),
       settings: [
         for (final s in maps('settings'))
@@ -228,11 +280,11 @@ final class Rules {
     'stuck_after',
   };
   static const _names = {
-    ..._checks, 'learned', 'rests_at', 'shared_times', 'settings', //
-    'questions',
+    ..._checks, 'learned', 'rests_at', 'shared_times', 'leave_out', //
+    'settings', 'questions',
   };
   static const _spikeNames = {
-    'limit', 'floor', 'before', 'after', 'slope', 'longest', //
+    'limit', 'floor', 'before', 'after', 'slope', 'longest', 'sure', //
   };
 
   /// The usual time between two samples.
@@ -250,7 +302,8 @@ final class Rules {
   /// Values that mean "nothing".
   final Set<double> placeholders;
 
-  /// Values that may mean "nothing", or be real: they are kept, as suspect.
+  /// Values that look like a code for "nothing", and could still be real. They
+  /// are left out of the results, unless [leaveOut] says to keep them.
   final Set<double> doubtful;
 
   /// How spikes are looked for.
@@ -266,6 +319,9 @@ final class Rules {
   /// Whether several samples normally carry the same time, as when a fast
   /// signal is dated to the second.
   final bool sharedTimes;
+
+  /// What is left out of the results, among the values marked.
+  final LeaveOut leaveOut;
 
   /// False while there is too little data: readings are then unchecked.
   final bool learned;
@@ -296,6 +352,7 @@ final class Rules {
     Set<double>? doubtful,
     SpikeRule? spike,
     int? stuckAfter,
+    LeaveOut? leaveOut,
   }) {
     checkRange(min ?? this.min, max ?? this.max);
     if (stuckAfter != null && stuckAfter < 1) {
@@ -339,6 +396,7 @@ final class Rules {
       stuckAfter: plain.stuckAfter,
       restsAt: restsAt,
       sharedTimes: sharedTimes,
+      leaveOut: leaveOut ?? this.leaveOut,
       learned: learned,
       settings: [
         for (final s in plain.settings)
@@ -354,7 +412,8 @@ final class Rules {
 
   Setting _declared(String name) {
     final text = switch (name) {
-      'placeholder' => '${placeholders.map(exact).join(', ')} means "nothing"',
+      'placeholder' =>
+        'said to mean "nothing": ${placeholders.map(exact).join(', ')}',
       'cadence' when cadence != null => 'one sample every ${span(cadence!)}',
       'gap' when gap != null => 'a gap starts beyond ${span(gap!)}',
       'stuck' when stuckAfter != null =>
@@ -388,10 +447,12 @@ final class Rules {
         'after': s.after,
         if (s.slope) 'slope': true,
         'longest': s.longest,
+        if (!s.sure) 'sure': false,
       },
     'stuck_after': ?stuckAfter,
     'rests_at': ?restsAt,
     if (sharedTimes) 'shared_times': true,
+    'leave_out': leaveOut.name,
     'settings': [for (final s in settings) s.toJson()],
     if (questions.isNotEmpty)
       'questions': [for (final q in questions) q.toJson()],
@@ -415,6 +476,7 @@ Rules withLongerStay(Rules now, Rules before) {
     stuckAfter: long,
     restsAt: now.restsAt,
     sharedTimes: now.sharedTimes,
+    leaveOut: now.leaveOut,
     learned: now.learned,
     settings: [
       for (final s in now.settings)

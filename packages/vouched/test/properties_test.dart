@@ -53,10 +53,12 @@ void main() {
         for (final (t, v) in samples) ...gate.add(t, v),
         ...gate.close(),
       ];
-      // Only an audit knows where a stuck value begins.
+      // Only an audit knows where a stuck value begins, and that it will last
+      // long enough to be sure.
       bool begins(int i) =>
           audit[i].reasons.contains(Reason.stuck) &&
-          !live[i].reasons.contains(Reason.stuck);
+          (!live[i].reasons.contains(Reason.stuck) ||
+              live[i].quality != audit[i].quality);
       for (var i = 0; i < live.length; i++) {
         if (!begins(i)) {
           expect(line(live[i]), line(audit[i]), reason: 'seed $seed, $i');

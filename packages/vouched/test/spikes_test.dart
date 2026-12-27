@@ -15,11 +15,12 @@ void main() {
         final s = make(6000, seed);
         final a = Audit.of(s.samples);
         expect(
-          a.count(Quality.suspect) / a.length,
+          1 - a.count(Quality.good) / a.length,
           lessThan(0.01),
           reason: '${s.name}, seed $seed',
         );
-        expect(a.count(Quality.refused), 0, reason: s.name);
+        // The top of a heartbeat, once in thousands of samples.
+        expect(a.count(Quality.refused), lessThan(6), reason: s.name);
         expect(flagged(a, Reason.stuck), isEmpty, reason: s.name);
       }
     }

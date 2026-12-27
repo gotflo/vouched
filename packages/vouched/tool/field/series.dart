@@ -296,21 +296,22 @@ Stream<Series> readOrchard(Directory root) async* {
 }
 
 /// Any series whose faults someone marked: `time,value,fault`, with a line of
-/// titles, where the fault is 0 or 1.
+/// titles. The fault is 0 or 1, or 2 when they only doubted or corrected it.
 final class Marked extends Series {
-  Marked(super.name, super.times, super.all, this.wrong);
+  Marked(super.name, super.times, super.all, this.wrong, this.doubted);
 
-  final List<bool> wrong;
+  /// Taken out by people, or at least doubted or corrected.
+  final List<bool> wrong, doubted;
 
   @override
-  bool isDoubted(int i) => wrong[i];
+  bool isDoubted(int i) => doubted[i];
 
   @override
   (List<List<bool>>, List<bool>) corrections(double noise) => (
     [
       [for (var i = 0; i < wrong.length; i++) all[i].isFinite && wrong[i]],
     ],
-    wrong,
+    doubted,
   );
 }
 
@@ -321,7 +322,8 @@ Stream<Series> readMarked(Directory root) async* {
   ]..sort((a, b) => a.path.compareTo(b.path));
   if (files.isEmpty) throw ArgumentError('No CSV file in ${root.path}.');
   for (final file in files) {
-    final times = <int>[], values = <double>[], wrong = <bool>[];
+    final times = <int>[], values = <double>[];
+    final wrong = <bool>[], doubted = <bool>[];
     for (final l in file.readAsLinesSync().skip(1)) {
       final c = l.split(',');
       if (c.length < 3) continue;
@@ -331,6 +333,7 @@ Stream<Series> readMarked(Directory root) async* {
       );
       values.add(double.tryParse(c[1]) ?? double.nan);
       wrong.add(c[2].trim() == '1');
+      doubted.add(const {'1', '2'}.contains(c[2].trim()));
     }
     final name = file.uri.pathSegments.last;
     yield Marked(
@@ -338,6 +341,7 @@ Stream<Series> readMarked(Directory root) async* {
       times,
       Float64List.fromList(values),
       wrong,
+      doubted,
     );
   }
 }

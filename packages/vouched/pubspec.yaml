@@ -1,9 +1,8 @@
 name: vouched
 description: >-
   Catches bad sensor readings before they reach your charts and alerts. Learns
-  each sensor by itself, explains each mark, live or on past data, and says how
-  small a fault it sees.
-version: 0.3.0
+  what is normal for each sensor and explains each mark, live or on past data.
+version: 0.4.0
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:
@@ -14,11 +13,17 @@ topics:
   - cli
 
 screenshots:
-  - description: Three simulated days of a greenhouse. Each fault is named, and left out of the mean.
+  - description: >-
+      Three simulated days of a greenhouse. Each fault is named. The mean goes
+      from 20.3 to 21.5 degrees once checked.
     path: doc/images/signal.png
-  - description: Two real weeks in a river. The two values that technicians corrected are the two it marks.
+  - description: >-
+      Two real weeks in a river. The two values that technicians corrected are
+      the two it marks.
     path: doc/images/river.png
-  - description: The report of the command on a simulated greenhouse. What it found, where to look first, and what it can see.
+  - description: >-
+      The report of the command on a simulated greenhouse. What it found, where
+      to look first, and what it can see.
     path: doc/images/report.png
 
 environment:

@@ -13,7 +13,7 @@ final class Impact {
   /// The window with every number the sensor gave.
   final Summary before;
 
-  /// The window without the values that failed a check.
+  /// The window without the values left out.
   final Summary after;
 
   /// How far apart the two are, for the result that moves the most, in the unit

@@ -7,6 +7,10 @@ extension Flag on Reason {
   int get bit => 1 << index;
 }
 
+/// Set beside the reasons when the value is left out of the results, although
+/// its reasons alone would only doubt it.
+const int leftOut = 1 << 15;
+
 /// The reasons held in [mask].
 List<Reason> reasonsOf(int mask) => mask == 0
     ? const []
@@ -17,7 +21,7 @@ List<Reason> reasonsOf(int mask) => mask == 0
 
 /// The worst quality held in [mask].
 Quality worstOf(int mask) {
-  if (mask & refusing != 0) return Quality.refused;
+  if (mask & (refusing | leftOut) != 0) return Quality.refused;
   if (mask & doubting != 0) return Quality.suspect;
   return mask == 0 ? Quality.good : Quality.unchecked;
 }

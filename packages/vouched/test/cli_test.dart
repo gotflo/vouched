@@ -190,6 +190,7 @@ void main() {
       ['--good'],
       ['--nothing', 'x'],
       ['--what'],
+      ['--leave-out', 'all'],
       ['second.csv'],
     ]) {
       expect(() => read('t,v\n0,1\n1,2', args), throwsA(isA<TableException>()));
@@ -208,7 +209,10 @@ void main() {
     expect('$r', allOf(contains('gap: 1'), contains('spike: ')));
     final flags = r.flags.toList();
     expect(flags.first, 'time,hr,hr flag,hr why');
-    expect(flags[601], endsWith(',3,spike'));
+    // Surely wrong: left empty, unless the whole column must stay.
+    expect(flags[601], endsWith(',,4,spike'));
+    final whole = read(text, ['--leave-out', 'nothing']).flags.toList();
+    expect(whole[601], endsWith('${exact(s.values[600]!)},3,spike'));
     expect(flags, hasLength(1100));
     final json = jsonDecode(r.toJson()) as Map<String, Object?>;
     expect(json['columns'], hasLength(1));

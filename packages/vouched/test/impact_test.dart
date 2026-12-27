@@ -21,7 +21,7 @@ void main() {
       'highest: 21 instead of 45.2',
       'lowest: 20 instead of -999',
     ]);
-    expect(a.report(), contains('Without what was found\n  mean: 20.5'));
+    expect(a.report(), contains('Without what was left out\n  mean: 20.5'));
     expect(jsonDecode(jsonEncode(i.toJson()))['lowest'], {
       'before': -999,
       'after': 20,

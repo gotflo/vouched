@@ -85,26 +85,31 @@ final filters = <String, List<bool> Function(Series)>{
         if (s.x[i] != s.x[i - 1]) (s.x[i] - s.x[i - 1]).abs(),
     ]),
   ),
-  'vouched, live': (s) {
-    final gate = Gate();
-    final good = <bool>[];
-    void hear(List<Reading> ready) {
-      for (final r in ready) {
-        good.add(r.quality.index <= Quality.unchecked.index);
-      }
-    }
-
-    for (var i = 0; i < s.all.length; i++) {
-      final time = DateTime.fromMicrosecondsSinceEpoch(
-        s.allTimes[i],
-        isUtc: true,
-      );
-      hear(gate.add(time, s.all[i]));
-    }
-    hear(gate.close());
-    return [for (final i in s.place) good[i]];
-  },
+  'vouched, live, all marks': (s) =>
+      _live(s, (q) => q.index <= Quality.unchecked.index),
+  'vouched, live': (s) => _live(s, (q) => q != Quality.refused),
 };
+
+/// What a gate that learns on its way keeps, as the values come in.
+List<bool> _live(Series s, bool Function(Quality) keeps) {
+  final gate = Gate();
+  final kept = <bool>[];
+  void hear(List<Reading> ready) {
+    for (final r in ready) {
+      kept.add(keeps(r.quality));
+    }
+  }
+
+  for (var i = 0; i < s.all.length; i++) {
+    final time = DateTime.fromMicrosecondsSinceEpoch(
+      s.allTimes[i],
+      isUtc: true,
+    );
+    hear(gate.add(time, s.all[i]));
+  }
+  hear(gate.close());
+  return [for (final i in s.place) kept[i]];
+}
 
 List<bool> _hampel(Float64List v, double limit, double floor) {
   final n = v.length;
@@ -131,14 +136,17 @@ Scored score(Series s) {
   final truth = s.truth();
   // It hears the missing values too, as it would in real life.
   final audit = Audit.columns(s.allTimes, s.all);
+  // What it marks, then what it leaves out of the results by itself.
   final kept = [
     for (final i in s.place) audit[i].quality.index <= Quality.unchecked.index,
   ];
+  final used = [for (final i in s.place) audit[i].quality != Quality.refused];
   final days = _Days(s, truth);
   final results = {
     for (final MapEntry(key: name, value: filter) in filters.entries)
       name: _count(s, truth, days, filter(s)),
-    'vouched': _count(s, truth, days, kept),
+    'vouched, all marks': _count(s, truth, days, kept),
+    'vouched': _count(s, truth, days, used),
   };
 
   // The days it asks to look at, once a person has decided as these did.

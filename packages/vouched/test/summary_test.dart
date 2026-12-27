@@ -42,33 +42,36 @@ void main() {
     );
   });
 
-  test('suspect and refused readings give neither value nor time', () {
-    final s = Summary.of(
-      [
-        good(0, 10),
-        Reading(
-          time: at(1),
-          value: 900,
-          raw: 900,
-          quality: Quality.suspect,
-          reasons: const [Reason.spike],
-        ),
-        Reading(
-          time: at(2),
-          value: null,
-          quality: Quality.refused,
-          reasons: const [Reason.missing],
-        ),
-        good(3, 20),
-      ],
-      from: at(0),
-      to: at(4),
-    );
-    expect(s.coverage, 0.5);
-    expect(s.mean.value, 15);
-    expect(s.max.value, 20);
-    expect((s.used, s.seen), (2, 4));
-  });
+  test(
+    'a refused reading gives neither value nor time, a suspect one does',
+    () {
+      final s = Summary.of(
+        [
+          good(0, 10),
+          Reading(
+            time: at(1),
+            value: 12,
+            raw: 12,
+            quality: Quality.suspect,
+            reasons: const [Reason.spike],
+          ),
+          Reading(
+            time: at(2),
+            value: null,
+            quality: Quality.refused,
+            reasons: const [Reason.missing],
+          ),
+          good(3, 20),
+        ],
+        from: at(0),
+        to: at(4),
+      );
+      expect(s.coverage, 0.75);
+      expect(s.mean.value, 14);
+      expect(s.max.value, 20);
+      expect((s.used, s.seen), (3, 4));
+    },
+  );
 
   test('the share of each source follows the value', () {
     final s = Summary.of(

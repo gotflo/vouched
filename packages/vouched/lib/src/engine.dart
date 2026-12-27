@@ -68,7 +68,8 @@ final class Engine {
 
   /// The spread of the last windows, by rank.
   final _spreads = Float64List(_memory + 4);
-  final _around = SmallWindow(6), _usual = SmallWindow(_memory);
+  late final _around = SmallWindow(3 + math.max(3, rules.spike?.after ?? 0));
+  final _usual = SmallWindow(_memory);
 
   int? _last, _heard, _astray;
   int _strays = 0, _run = 0;
@@ -111,6 +112,7 @@ final class Engine {
       mask |= Reason.placeholder.bit;
     } else if (r.doubtful.contains(v)) {
       mask |= Reason.maybePlaceholder.bit;
+      if (r.leaveOut != LeaveOut.nothing) mask |= leftOut;
     }
     final spoke = mask & refusing == 0;
     if (spoke &&
@@ -137,6 +139,7 @@ final class Engine {
       _previous = v;
       if (r.stuckAfter case final after? when _run > after && v != r.restsAt) {
         mask |= Reason.stuck.bit;
+        if (_leaves(false)) mask |= leftOut;
       }
       if (!r.learned) mask |= Reason.learning.bit;
     }
@@ -152,7 +155,8 @@ final class Engine {
       _forget();
       _ring = Float64List(size);
       _times = List.filled(size, 0);
-      _window = SmallWindow(size);
+      // A run is judged against 3 values before it, whatever the rule says.
+      _window = SmallWindow(math.max(3, spike.before) + spike.after + 1);
     }
     _put(_Pending(us, v, mask, silence, true));
     _ring[_held % size] = v;
@@ -224,6 +228,9 @@ final class Engine {
     if (!past && spike.longest > 1) _lookForRun(spike, i, to);
     _spreads[i % _spreads.length] = spread;
     if (_pending.first.mask & Reason.spike.bit != 0) {
+      if (_leaves(spike.sure && _standsFar(spike, i, to, floor))) {
+        _pending.first.mask |= leftOut;
+      }
       _lastSpike = i;
     } else {
       for (var k = 2; k > 0; k--) {
@@ -237,6 +244,73 @@ final class Engine {
       final p = _pending.removeFirst();
       _emit(p.us, p.raw, p.mask, p.silence);
     } while (_pending.isNotEmpty && !_pending.first.waits);
+  }
+
+  /// Whether a marked value is left out of the results, once it is known to be
+  /// [sure] or not.
+  bool _leaves(bool sure) => switch (rules.leaveOut) {
+    LeaveOut.nothing => false,
+    LeaveOut.sure => sure,
+    LeaveOut.marked => true,
+  };
+
+  /// Whether the spike [i] stands far beyond the limit, away from the values that
+  /// come before it and from those that follow. As a level changes, a value may
+  /// be far from one side only: it is not sure. The values before a silence
+  /// count too, so that the first ones after it can be judged. The last one
+  /// before a silence has nothing after it, and is not sure.
+  bool _standsFar(SpikeRule spike, int i, int to, double floor) {
+    final size = _ring.length;
+    final oldest = math.max(0, i - _farBack);
+    final v = _ring[i % size];
+    double middle(int from, int to, double Function(int) at) {
+      _around.clear();
+      for (var k = from; k < to; k++) {
+        _around.add(at(k));
+      }
+      _around.compute();
+      return _around.middle;
+    }
+
+    var before = 0;
+    while (before < 3 && _keptAt[before] >= oldest) {
+      before++;
+    }
+    final next = [
+      for (var k = i + 1; k <= to; k++)
+        if (_waiting(k - i).mask & Reason.spike.bit == 0) _ring[k % size],
+    ];
+    if (before < 2 || next.isEmpty) return false;
+    final left = middle(0, before, (k) => _kept[k]);
+    final right = middle(0, next.length, (k) => next[k]);
+    middle(
+      0,
+      before + next.length,
+      (k) => k < before ? _kept[k] : next[k - before],
+    );
+    final away = math.max(v - math.max(left, right), math.min(left, right) - v);
+    // A sensor that fails comes back at once. What comes back little by little,
+    // as a river after the rain, did happen.
+    final level = v > left ? math.max(left, right) : math.min(left, right);
+    for (var k = math.max(_opening, i - 3); k <= to; k++) {
+      final part = (_ring[k % size] - level) / (v - level);
+      if (part > halfway && part < 1 - halfway) return false;
+    }
+    final center = _around.middle;
+    var farthest = 0.0;
+    for (var k = 0; k < before; k++) {
+      farthest = math.max(farthest, (_kept[k] - center).abs());
+    }
+    for (final near in next) {
+      farthest = math.max(farthest, (near - center).abs());
+    }
+    if (away <= sureReach * farthest) return false;
+    // Six neighbours can be close to one another by chance.
+    final sd = math.max(
+      math.max(floor, _usualSpread(i)),
+      madToSd * _around.deviation,
+    );
+    return away > sureSpike * spike.limit * sd * slack;
   }
 
   /// Faults in a row hide one another: among seven values, two or three wrong

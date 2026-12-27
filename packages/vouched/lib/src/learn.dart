@@ -55,6 +55,7 @@ Rules learn(
   double? min,
   double? max,
   Set<double> placeholders = const {},
+  LeaveOut leaveOut = LeaveOut.sure,
 }) {
   final settings = <Setting>[rangeSetting(min, max)];
   final questions = <Question>[];
@@ -69,8 +70,8 @@ Rules learn(
         'placeholder',
         given ? Decided.declared : Decided.learned,
         given
-            ? '${codes.map(exact).join(', ')} means "nothing"'
-            : '${codes.map(exact).join(', ')} is a known code for "nothing", '
+            ? 'said to mean "nothing": ${codes.map(exact).join(', ')}'
+            : 'known to mean "nothing": ${codes.map(exact).join(', ')}, '
                   'far from every other value',
         method: 'placeholder.known',
       ),
@@ -82,8 +83,8 @@ Rules learn(
         'code',
         '${exact(code)} appears ${_times(values.where((v) => v == code).length)}'
             ', far from every other value. Is it a code for "nothing", the end of '
-            'the scale, or a real value? If it is a code, declare it as a '
-            'placeholder.',
+            'the scale, or a real value? If it is not real, declare it as a '
+            'placeholder. If it is real, leave out nothing.',
       ),
     );
   }
@@ -104,6 +105,7 @@ Rules learn(
       max: max,
       placeholders: codes,
       doubtful: doubtful,
+      leaveOut: leaveOut,
       learned: false,
       settings: [
         ...settings,
@@ -181,24 +183,42 @@ Rules learn(
   settings.add(spike.setting);
   if (spike.question case final question?) questions.add(question);
   var rule = spike.rule;
-  if (rule != null &&
-      rule.longest > 1 &&
-      _eventsComeBack([for (final i in at) us[i]], x, rule, timing)) {
+  if (rule != null) {
+    final marks = _Marks([for (final i in at) us[i]], x, rule, timing);
+    final events = rule.longest > 1 && marks.eventsComeBack;
+    final often = rule.sure && !events && stuck.rest == null
+        ? marks.farAway
+        : 0;
+    if (events) {
+      questions.add(
+        const Question(
+          'short_events',
+          'Short peaks of the same size keep coming back, two or three values '
+              'wide. They are taken for the signal, such as a pump that starts. '
+              'If they are faults, set "longest" to 3 in the spike rule.',
+        ),
+      );
+    }
+    if (often != 0) {
+      questions.add(
+        Question(
+          'events',
+          '${_times(often.abs())}, the value goes far ${often > 0 ? 'above' : 'below'} '
+              'the others and comes back at once. Is it real, such as a door '
+              'that opens, a shower or a sprint? Then change nothing. Is the '
+              'sensor often wrong, such as one that gets dirty? Then leave out '
+              'all that is marked.',
+        ),
+      );
+    }
     rule = SpikeRule(
       limit: rule.limit,
       floor: rule.floor,
       before: rule.before,
       after: rule.after,
       slope: rule.slope,
-      longest: 1,
-    );
-    questions.add(
-      const Question(
-        'short_events',
-        'Short peaks of the same size keep coming back, two or three values '
-            'wide. They are taken for the signal, such as a pump that starts. '
-            'If they are faults, set "longest" to 3 in the spike rule.',
-      ),
+      longest: events ? 1 : rule.longest,
+      sure: rule.sure && !events && often == 0 && stuck.rest == null,
     );
   }
 
@@ -213,59 +233,92 @@ Rules learn(
     stuckAfter: stuck.after,
     restsAt: stuck.rest,
     sharedTimes: timing.shared,
+    leaveOut: leaveOut,
     settings: settings,
     questions: questions,
   );
 }
 
-/// Whether the runs of two or three values that [rule] marks look like one event
-/// that keeps coming back: same side, same size. Faults come in all sizes.
-bool _eventsComeBack(
-  List<int> us,
-  Float64List x,
-  SpikeRule rule,
-  _Timing timing,
-) {
-  const fewest = 5;
-  final far = runTimes * rule.limit * rule.floor / 2;
-  var jumps = 0;
-  for (var i = 1; i < x.length; i++) {
-    if ((x[i] - x[i - 1]).abs() > far) jumps++;
-  }
-  if (jumps < 2 * fewest) return false;
-  final marked = List.filled(x.length, false);
-  var n = 0;
-  final engine = Engine(
-    Rules(
-      cadence: timing.cadence,
-      gap: timing.gap,
-      sharedTimes: timing.shared,
-      spike: rule,
-    ),
-    (_, _, mask, _) => marked[n++] = mask & Reason.spike.bit != 0,
-  );
-  for (var i = 0; i < x.length; i++) {
-    engine.add(us[i], x[i]);
-  }
-  engine.close();
-  final sizes = <double>[];
-  for (var i = 1; i + 3 < x.length; i++) {
-    if (!marked[i] || marked[i - 1]) continue;
-    var to = i;
-    while (to + 1 < x.length && marked[to + 1]) {
-      to++;
+/// What [rule] marks in the values it was learned from: faults, or events that
+/// this signal is there to tell?
+final class _Marks {
+  _Marks(this.us, this.x, this.rule, this.timing);
+
+  final List<int> us;
+  final Float64List x;
+  final SpikeRule rule;
+  final _Timing timing;
+
+  /// Whether enough steps are larger than [far] for a second reading of the
+  /// signal to be worth its time.
+  bool _jumps(double far, int fewest) {
+    var n = 0;
+    for (var i = 1; i < x.length; i++) {
+      if ((x[i] - x[i - 1]).abs() > far && ++n >= fewest) return true;
     }
-    if (to > i && to < i + rule.longest && to + 1 < x.length) {
-      final top = [for (var k = i; k <= to; k++) x[k]]..sort();
-      sizes.add(median(top) - (x[i - 1] + x[to + 1]) / 2);
-    }
-    i = to;
+    return false;
   }
-  if (sizes.length < fewest) return false;
-  sizes.sort();
-  final usual = median(sizes);
-  final alike = sizes.where((s) => (s - usual).abs() <= 0.15 * usual.abs());
-  return alike.length >= 0.8 * sizes.length;
+
+  late final List<int> _masks = () {
+    final masks = List.filled(x.length, 0);
+    var n = 0;
+    final engine = Engine(
+      Rules(
+        cadence: timing.cadence,
+        gap: timing.gap,
+        sharedTimes: timing.shared,
+        spike: rule,
+      ),
+      (_, _, mask, _) => masks[n++] = mask,
+    );
+    for (var i = 0; i < x.length; i++) {
+      engine.add(us[i], x[i]);
+    }
+    engine.close();
+    return masks;
+  }();
+
+  /// How many times the value goes surely far away on the same side, when that is
+  /// too often for accidents: more than 0 if it goes up, less if it goes down.
+  int get farAway {
+    if (!_jumps(sureSpike * rule.limit * rule.floor, fewestEvents)) return 0;
+    var up = 0, down = 0;
+    for (var i = 1; i < x.length; i++) {
+      if (_masks[i] & leftOut == 0 || _masks[i - 1] & leftOut != 0) continue;
+      x[i] > x[i - 1] ? up++ : down++;
+    }
+    final most = math.max(up, down);
+    if (most < fewestEvents || most * eventsIn <= x.length) return 0;
+    return up >= down ? up : -down;
+  }
+
+  /// Whether the runs of two or three marked values look like one event that
+  /// keeps coming back: same side, same size. Faults come in all sizes.
+  bool get eventsComeBack {
+    const fewest = 5;
+    if (!_jumps(runTimes * rule.limit * rule.floor / 2, 2 * fewest)) {
+      return false;
+    }
+    bool marked(int i) => _masks[i] & Reason.spike.bit != 0;
+    final sizes = <double>[];
+    for (var i = 1; i + 3 < x.length; i++) {
+      if (!marked(i) || marked(i - 1)) continue;
+      var to = i;
+      while (to + 1 < x.length && marked(to + 1)) {
+        to++;
+      }
+      if (to > i && to < i + rule.longest && to + 1 < x.length) {
+        final top = [for (var k = i; k <= to; k++) x[k]]..sort();
+        sizes.add(median(top) - (x[i - 1] + x[to + 1]) / 2);
+      }
+      i = to;
+    }
+    if (sizes.length < fewest) return false;
+    sizes.sort();
+    final usual = median(sizes);
+    final alike = sizes.where((s) => (s - usual).abs() <= 0.15 * usual.abs());
+    return alike.length >= 0.8 * sizes.length;
+  }
 }
 
 String _times(int n) => n == 1 ? 'once' : '$n times';
@@ -617,7 +670,7 @@ final class _Timing {
             '${astray.length == 1 ? '1 sample is' : '${astray.length} samples are'}'
                 ' dated far from all the others, such as '
                 '${DateTime.fromMicrosecondsSinceEpoch(astray.first, isUtc: true).toIso8601String().substring(0, 10)}'
-                '. The durations and the sums leave that out. Was the clock of '
+                '. The durations and the results leave that out. Was the clock of '
                 'the device set?',
           )
         else if (early > 0 && early < us.length)
@@ -739,7 +792,7 @@ final class _Timing {
         'steady',
         'The value has stayed exactly the same for up to $calm samples, several '
             'times. It is taken for a steady signal. If it is never that '
-            'steady, the sensor freezes.',
+            'steady, the sensor freezes: set a shorter limit for stuck values.',
       ),
     );
   }
@@ -927,6 +980,7 @@ double _usualStep(
   }
   final near = slope ? 'the line their neighbours draw' : 'their neighbours';
   final range = quantile(levels.sorted, 0.99) - quantile(levels.sorted, 0.01);
+  final many = j.marked > 0.05 * n;
   return (
     rule: SpikeRule(
       limit: limit,
@@ -935,14 +989,16 @@ double _usualStep(
       after: reach,
       slope: slope,
       longest: longest,
+      sure: !many,
     ),
-    question: j.marked > 0.05 * n
+    question: many
         ? Question(
             'many_spikes',
             '${percent(j.marked / n)} of the values are marked as spikes, too '
                 'many for accidents. Is the sensor faulty, or does it keep '
-                'jumping between two levels? If it is its normal way, leave '
-                'the spike check out.',
+                'jumping between two levels? If they are faults, leave out all '
+                'that is marked. If it is its normal way, turn the spike check '
+                'off.',
           )
         : null,
     setting: Setting(

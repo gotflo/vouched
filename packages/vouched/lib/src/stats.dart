@@ -30,7 +30,14 @@ double quantile(List<num> sorted, double q) {
   final x = q * (sorted.length - 1);
   final i = x.floor();
   if (i + 1 >= sorted.length) return sorted.last.toDouble();
-  return sorted[i] + (sorted[i + 1] - sorted[i]) * (x - i);
+  return between(sorted[i].toDouble(), sorted[i + 1].toDouble(), x - i);
+}
+
+/// The value at [part] of the way from [a] to [b], even when they are so far
+/// apart that their difference is not a number a computer can hold.
+double between(double a, double b, double part) {
+  final step = b - a;
+  return step.isFinite ? a + step * part : a * (1 - part) + b * part;
 }
 
 /// The median of [sorted].
@@ -50,7 +57,7 @@ double quantileOf(Float64List values, double q, {int spared = 0}) {
   for (var k = i + 1; k < values.length; k++) {
     if (values[k] < next) next = values[k];
   }
-  return low + (next - low) * (x - i);
+  return between(low, next, x - i);
 }
 
 /// Puts the value of rank [k] at its place, the smaller ones before it and the

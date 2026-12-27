@@ -1,3 +1,5 @@
+import 'rules.dart';
+
 /// What came out of the sensor: when, and how much. Null when it said nothing.
 typedef Sample = (DateTime time, double? value);
 
@@ -9,10 +11,12 @@ enum Quality {
   /// Nobody vouches for it yet: there was too little data to learn from.
   unchecked(2),
 
-  /// The value is kept, but something looks wrong.
+  /// Something looks wrong, but not enough to be sure. The value is kept, and
+  /// counts in the results.
   suspect(3),
 
-  /// There is no usable value.
+  /// There is no usable value, or it is surely wrong. It is left out of the
+  /// results.
   refused(4);
 
   const Quality(this.qartod);
@@ -61,7 +65,9 @@ enum Reason {
   /// A few plain words, for a report or a screen.
   final String label;
 
-  /// The quality this reason leads to.
+  /// The quality this reason leads to. A [spike], a [stuck] value or a
+  /// [maybePlaceholder] can be refused instead, once it is sure enough: see
+  /// [Rules.leaveOut].
   final Quality quality;
 }
 

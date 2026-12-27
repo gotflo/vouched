@@ -1,3 +1,40 @@
+## 0.4.0
+
+What is only doubtful now stays in the results, marked. Only what is surely wrong is left
+out. Where faults are rare, 0.3.0 left alone spoiled more days than it repaired.
+
+| Days with a wrong result | River | Orchard | New river |
+|---|---:|---:|---:|
+| no check | 484 | 385 | 4,832 |
+| 0.3.0, or `LeaveOut.marked` | 1,099 | 1,084 | 3,789 |
+| 0.4.0 | 410 | 386 | 4,741 |
+
+The new river, 154 sensors never used before, was opened once the rules were frozen: see
+`doc/results.md`. Some of its sensors fail often. `rules.questions` asks about most of them, and
+`LeaveOut.marked` is the answer that does better there.
+
+**To change in your code**: a suspect value now counts in the mean, the highest and the lowest
+value. For the behaviour of 0.3.0, use `leaveOut: LeaveOut.marked`, or `--leave-out marked` on
+the command line.
+
+New:
+
+- `LeaveOut` says what leaves the results: `nothing`, `sure` (the default) or `marked`.
+- A spike is surely wrong when it stands far beyond its limit, away from the values before and
+  after it, and comes back at once. It is then `refused`: its value is `null`, and `raw` keeps
+  it.
+- Large spikes that keep coming back on the same side may be real, such as a door that opens or
+  a sprint, or come from a sensor that gets dirty. They are kept, and `rules.questions` asks.
+- When the list to review is too long to read, the report sends you to that question first.
+- A mean, a highest or a lowest value that rests on a doubt is `suspect`.
+- The report says what was kept and what was left out.
+
+Fixed:
+
+- Spike rules set by hand with fewer than 3 neighbours on a side could crash.
+- Values near the largest number a computer holds could leave an infinity in the JSON, or spoil
+  the mean.
+
 ## 0.3.0
 
 On the river and the orchard of the README, from 0.2.0 to 0.3.0:
