@@ -48,11 +48,18 @@ le reste du paquet.
 ## La commande
 
 ```shell
-dart pub global activate --source git https://github.com/gotflo/vouched.git --git-path packages/vouched
+dart pub global activate vouched
 vouched donnees.csv
 ```
 
-Le paquet n'est pas encore sur pub.dev : il s'installe depuis GitHub.
+Sans Dart, une petite image de conteneur fait la même chose. Elle ne voit que le
+dossier que tu lui donnes.
+
+```shell
+docker run --rm -v "$PWD:/data:ro" ghcr.io/gotflo/vouched donnees.csv
+```
+
+Pour écrire un fichier avec `--flags`, retire `:ro` et ajoute `--user "$(id -u)"`.
 
 Elle trouve seule le séparateur, la virgule décimale, les milliers, la colonne du
 temps et son format, puis dit en première ligne ce qu'elle a compris et ce qu'elle

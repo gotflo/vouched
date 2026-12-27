@@ -91,11 +91,18 @@ final json = jsonEncode(rules.toJson());
 ## The command
 
 ```shell
-dart pub global activate --source git https://github.com/gotflo/vouched.git --git-path packages/vouched
+dart pub global activate vouched
 vouched data.csv
 ```
 
-It is not on pub.dev yet, so it installs from GitHub.
+Without Dart, a small container image does the same. It only sees the folder you
+give it.
+
+```shell
+docker run --rm -v "$PWD:/data:ro" ghcr.io/gotflo/vouched data.csv
+```
+
+To write a file with `--flags`, leave `:ro` out and add `--user "$(id -u)"`.
 
 It finds the separator, the decimal comma, the thousands, the column of time and
 its format on its own, then says on the first line what it understood and what it
