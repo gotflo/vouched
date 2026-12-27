@@ -911,6 +911,18 @@ double _usualStep(
     return off(
       'the signal rests at ${number(levels.most)} most of the time: a jump is '
       'its normal way to speak',
+      // Rain, a flow or a count rest at 0. A probe that rests at 57 and keeps
+      // falling may well be broken.
+      levels.most == 0
+          ? null
+          : Question(
+              'rests',
+              'The signal rests at ${number(levels.most)}, and '
+                  '${percent(j.flagged / n)} of the values jump away from it. '
+                  'They are taken for the signal, and spikes are not looked '
+                  'for. If they are faults, declare what is physically '
+                  'possible.',
+            ),
     );
   }
   final near = slope ? 'the line their neighbours draw' : 'their neighbours';

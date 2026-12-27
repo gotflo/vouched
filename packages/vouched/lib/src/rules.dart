@@ -47,9 +47,10 @@ final class Question {
   /// Creates a question.
   const Question(this.about, this.text);
 
-  /// What it is about: `constant`, `steady`, `zero`, `code`, `summer_time`,
-  /// `clock`, `order`, `two_sensors` or `direction`. This name never changes,
-  /// so that a program can write its own sentence.
+  /// What it is about: `constant`, `steady`, `zero`, `code`, `rests`, `peaks`,
+  /// `many_spikes`, `short_events`, `summer_time`, `clock`, `order`,
+  /// `two_sensors` or `direction`. This name never changes, so that a program
+  /// can write its own sentence.
   final String about;
 
   /// The question, in plain English.

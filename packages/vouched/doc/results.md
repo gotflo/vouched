@@ -212,6 +212,20 @@ The usual Hampel filter finds more small spikes, and leaves out up to one health
 On the vibration, plain noise around a fixed level, the simple rule of 3 standard
 deviations finds more small spikes than any other.
 
+### What it does not see, or sees wrongly
+
+These cases are simulated too:
+
+- **Four wrong values in a row or more.** With faults 40 times the noise, runs of 1, 2 and 3
+  were all marked, 72 of 72 each. Runs of 4, 5 and 6 were not marked at all.
+- **A signal that rests, with frequent faults.** A humidity rests at 57 or 58, and falls to
+  0 to 3 now and then. One fall in 100 values: all are marked after the fact, and few live.
+  One in 50: none after the fact. The report says that it does not look for spikes, and
+  asks. A range settles it.
+- **A machine with two speeds.** A fan runs at 1500 turns a minute, and slows to 300 for 6%
+  of the time. The 300 is doubted as a possible code, with a question.
+- **An oven whose door opens.** The short falls are marked as spikes, with a question.
+
 ## Do it again
 
 ```shell

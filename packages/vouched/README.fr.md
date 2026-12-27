@@ -191,11 +191,13 @@ Hampel, qui compare chaque valeur à la médiane de ses voisines.
 
 Il trouve à peu près autant de défauts que le filtre de Hampel dans ses réglages habituels, et
 écarte 8 à 9 fois moins de valeurs saines. Réglé à la main sur ces capteurs, le filtre de
-Hampel fait à peu près aussi bien. `vouched` y arrive sans aucun réglage.
+Hampel fait à peu près aussi bien. `vouched` y arrive sans aucun réglage. En direct, il trouve
+66 % des défauts d'une seule valeur dans la rivière, et 85 % dans le verger.
 
 Ce qui compte à la fin, c'est le résultat du jour : sa moyenne, son maximum et son minimum.
-Les jours avec un défaut, il était faux dans 63 % des cas dans la rivière sans contrôle, et
-faux ou absent dans 20 % des cas avec `vouched`. Dans le verger : 82 %, puis 35 %.
+Les jours avec un défaut, il s'écartait de plus d'un dixième de l'étendue habituelle d'une
+journée dans 63 % des cas dans la rivière, sans contrôle. Avec `vouched`, il est faux ou absent
+dans 20 % des cas. Dans le verger : 82 %, puis 35 %.
 
 **Une courte liste à lire.** `toReview()` donne 14 jours par an pour un capteur de la rivière,
 et 19 dans le verger. Si quelqu'un corrige ces jours sans se tromper, les jours faussés par des
@@ -241,6 +243,8 @@ leurs marges, la méthode et la source des données.
   où cela compte.
 - Les signaux faits de pics pointus, comme la pluie ou un électrocardiogramme, sont les plus
   difficiles pour lui. Regarde la liste avant de te fier à un maximum.
+- Au-delà de trois valeurs fausses de suite, il ne voit plus un saut. `audit.excursions` donne
+  les plus grands de ces séjours.
 - Un capteur seul ne permet pas de voir une dérive lente. Pour cela, compare-le à un autre.
 - Il lui faut 30 mesures pour apprendre d'un fichier, et 60 avant de juger en direct.
 - Il n'est pas fait pour des décisions médicales ou de sécurité.

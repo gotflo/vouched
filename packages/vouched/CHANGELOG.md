@@ -26,8 +26,8 @@ New:
   `SpikeRule.longest: 1` goes back to one at a time.
 - A code that no list knows, such as -200, is doubted when it keeps coming back from far
   away.
-- `rules.questions` now asks about a signal marked too often, sharp peaks, dates far from the
-  others, and short events of the same size.
+- `rules.questions` now asks about a signal marked too often, sharp peaks, jumps away from a
+  resting value, dates far from the others, and short events of the same size.
 - The command reads the files of Campbell Scientific loggers. It stops when several sensors
   share one column, and `--only sensor=A` then reads one of them.
 
@@ -35,12 +35,13 @@ Fixed:
 
 - Three equal faults on a steady signal, such as the 85 of a DS18B20 thermometer, blinded
   the spike check.
-- A flow that steps between two whole numbers was marked as full of spikes.
+- A flow that keeps landing on the same whole numbers was marked as full of spikes.
 - A live gate could forget how long a value may last before it is called stuck.
 - `Rules.fromJson` and `copyWith` accepted rules that make no sense. They now throw.
 - The command lost the titles of a file with one comma too many, characters such as
   œ or € in older Windows files, and hours written 18.30.00.
-- The report of 3 million samples took 1.4 GB of memory, and now takes 0.6 GB.
+- The report of 3 million samples took 1.4 GB of memory, and now takes 0.6 GB. It takes
+  longer: 10 s instead of 7 on my computer, because of the new checks.
 - Two days touched alike could change places in the list to review, from one machine to
   another.
 

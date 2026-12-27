@@ -649,6 +649,22 @@ void main() {
     expect(seen, greaterThan(0.9 * faults.length));
   });
 
+  test('a probe that rests and keeps falling raises a question', () {
+    List<double> falls(double rest, double to) => [
+      for (var i = 0; i < 6000; i++) i % 50 == 3 ? to + i % 7 / 10 : rest,
+    ];
+    final audit = Audit.of(every(minute, falls(57, 0)));
+    expect(audit.rules.questions.map((q) => q.about), ['rests']);
+    // Rain rests at 0, and a shower is no fault.
+    final rain = Audit.of(every(minute, falls(0, 3)));
+    expect(rain.rules.questions.map((q) => q.about), isNot(contains('rests')));
+    final fixed = Audit.of(
+      every(minute, falls(57, 0)),
+      rules: audit.rules.copyWith(min: 10),
+    );
+    expect(fixed.count(Quality.refused), 120);
+  });
+
   test('a loose wire does not set the floor it is judged against', () {
     // 57 or 58, and one time in ten something from 0 to 3.
     final chance = Random(5);

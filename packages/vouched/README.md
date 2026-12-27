@@ -185,11 +185,13 @@ each value with the median of its neighbours.
 
 It finds about as many faults as the Hampel filter with its usual settings, and leaves out 8
 to 9 times fewer healthy values. Tuned by hand on these sensors, the Hampel filter does
-about as well. `vouched` gets there with nothing to set.
+about as well. `vouched` gets there with nothing to set. Live, it finds
+66% of the faults of one value in the river, and 85% in the orchard.
 
 What matters in the end is the result of the day: its mean, its highest and its lowest value.
-On the days with a fault, it was wrong 63% of the time in the river with no check, and wrong
-or missing 20% of the time with `vouched`. In the orchard: 82%, then 35%.
+On the days with a fault, it was off by more than a tenth of a usual day's range 63% of the
+time in the river with no check. With `vouched`, it was off or missing 20% of the time. In
+the orchard: 82%, then 35%.
 
 **A short list to read.** `toReview()` gives 14 days a year for one river sensor, and 19 in the
 orchard. If a person corrects those days without a mistake, the days left wrong by short
@@ -234,6 +236,8 @@ the data.
   they stay in `raw`, and `toReview()` shows the periods where it matters.
 - Signals made of sharp peaks, such as rain or an electrocardiogram, are the hardest for it.
   Look at the list before you trust a highest value.
+- Beyond three wrong values in a row, it no longer sees a spike. `audit.excursions` lists the
+  largest of these stays.
 - One sensor alone cannot show a slow drift. Compare it with another one for that.
 - It needs 30 readings to learn from a file, and 60 before it judges live.
 - It is not made for medical or safety decisions.
