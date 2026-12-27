@@ -1,0 +1,399 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:test/test.dart';
+import 'package:vouched/vouched.dart';
+
+import '../tool/signals.dart';
+
+const second = Duration(seconds: 1);
+const minute = Duration(minutes: 1);
+final start = DateTime.utc(2026, 3, 1, 8);
+
+List<Sample> every(Duration step, List<double?> values) => [
+  for (var i = 0; i < values.length; i++) (start.add(step * i), values[i]),
+];
+
+List<double?> steady(int n, double v, [Map<int, double> other = const {}]) => [
+  for (var i = 0; i < n; i++) other[i] ?? v,
+];
+
+/// A cellar: it moves by day, and stays at 12.3 for three hours each night.
+List<Sample> cellar(int days) => every(minute, [
+  for (var d = 0; d < days; d++)
+    for (var m = 0; m < 1440; m++)
+      if (m >= 120 && m < 300)
+        12.3
+      else
+        (123 +
+                    6 * sin((m + 1140) % 1440 / 1260 * 2 * pi) +
+                    (m * 7 % 3 - 1) * 0.3)
+                .round() /
+            10,
+]);
+
+void main() {
+  group('a signal that hardly moves', () {
+    test('still shows a code and a spike', () {
+      for (final base in [20.0, 0.0, 20.5]) {
+        final code = Audit.of(every(second, steady(100, base, {50: -999})));
+        expect(code[50].reasons, [Reason.placeholder], reason: '$base');
+        final jump = Audit.of(every(second, steady(100, base, {50: 500})));
+        expect(jump[50].reasons, [Reason.spike], reason: '$base');
+        final both = Audit.of(
+          every(second, steady(100, base, {50: 500, 70: -999})),
+        );
+        expect(both[50].reasons, [Reason.spike]);
+        expect(both[70].reasons, [Reason.placeholder]);
+      }
+    });
+
+    test('with two levels, neither is a spike and the rest is', () {
+      final v = [for (var i = 0; i < 400; i++) i ~/ 50 % 2 == 0 ? 19.0 : 25.0];
+      v[120] = 40;
+      v[210] = 25;
+      final a = Audit.of(every(second, v));
+      expect(a.counts, {Reason.spike: 1});
+      expect(a[120].reasons, [Reason.spike]);
+    });
+
+    test('rare pulses of an on and off signal are the signal', () {
+      final v = steady(1000, 0, {for (var i = 60; i < 1000; i += 200) i: 1});
+      expect(Audit.of(every(second, v)).counts, isEmpty);
+    });
+  });
+
+  group('a steady value is not a stuck one', () {
+    test('a cellar at night keeps its mean', () {
+      for (final days in [1, 2, 5]) {
+        final a = Audit.of(cellar(days));
+        expect(a.counts[Reason.stuck], isNull, reason: '$days days');
+        final night = a.summary(
+          from: start.add(minute * 120),
+          to: start.add(minute * 300),
+        );
+        expect(night.mean.value, closeTo(12.3, 1e-9));
+        expect(night.coverage, 1);
+      }
+    });
+
+    test('a level that comes back is asked about, not refused', () {
+      final v = [
+        for (var i = 0; i < 2880; i++)
+          if (i % 1440 case final m when m >= 60 && m < 240)
+            12.3
+          else
+            (123 + 15 * sin(i % 1440 / 720 * pi) + (i * 7 % 3 - 1) * 0.6)
+                    .round() /
+                10,
+      ];
+      final a = Audit.of(every(minute, v));
+      expect(a.counts[Reason.stuck], isNull);
+      expect(a.rules.questions.single.about, 'steady');
+
+      // The same signal, frozen once at another value.
+      for (var i = 2000; i < 2300; i++) {
+        v[i] = v[2000];
+      }
+      for (var i = 1440; i < 2000; i++) {
+        v[i] += 0.1;
+      }
+      final b = Audit.of(every(minute, v));
+      expect(b.counts[Reason.stuck], greaterThanOrEqualTo(300));
+    });
+
+    test('dry days are where the rain rests', () {
+      final r = Random(3);
+      final v = [
+        for (var i = 0; i < 288 * 12; i++)
+          i > 288 * 4 && i < 288 * 8 || i ~/ 40 % 3 != 0
+              ? 0.0
+              : r.nextInt(12) * 0.2,
+      ];
+      final a = Audit.of(every(const Duration(minutes: 5), v));
+      expect(a.rules.restsAt, 0);
+      expect(a.counts[Reason.stuck], isNull);
+    });
+
+    test('a noisy signal that freezes twice is still caught', () {
+      final s = vibration(6000).stuck(1000, 300).stuck(4000, 300);
+      final a = Audit.of(s.samples);
+      expect(a.counts[Reason.stuck], greaterThanOrEqualTo(600));
+    });
+
+    test('whole numbers that freeze once are caught', () {
+      final r = Random(5);
+      final v = [for (var i = 0; i < 2000; i++) 60.0 + r.nextInt(5)];
+      v.fillRange(100, 160, 62);
+      final a = Audit.of(every(second, v));
+      expect(a.counts[Reason.stuck], inInclusiveRange(60, 63));
+    });
+
+    test('a stuck run is marked from its first value', () {
+      final s = heartRate(3000).stuck(1000, 200);
+      final a = Audit.of(s.samples);
+      expect(a[1000].reasons, contains(Reason.stuck));
+      expect(a[1199].reasons, contains(Reason.stuck));
+      expect(a[1201].reasons, isNot(contains(Reason.stuck)));
+    });
+  });
+
+  group('codes that may be real', () {
+    test('999 ppm is doubted and asked about, not erased', () {
+      final r = Random(1);
+      final v = <double?>[for (var i = 0; i < 500; i++) 400.0 + r.nextInt(50)];
+      v[200] = 999;
+      final a = Audit.of(every(minute, v));
+      expect(a[200].value, 999);
+      expect(a[200].reasons, [Reason.maybePlaceholder]);
+      expect(a.rules.questions.single.about, 'code');
+      final told = Audit.of(every(minute, v), placeholders: {999});
+      expect(told[200].value, isNull);
+      expect(told.rules.questions, isEmpty);
+    });
+  });
+
+  group('samples that share their second', () {
+    final a = Audit.of([
+      for (var i = 0; i < 6000; i++)
+        (start.add(second * (i ~/ 100)), 5.0 + i % 7),
+    ]);
+
+    test('fill every window', () {
+      for (final size in [second, second * 10, minute]) {
+        for (final w in a.windows(size)) {
+          expect(w.coverage, closeTo(1, 1e-9), reason: '$size');
+          expect(w.mean.value, isNotNull);
+        }
+      }
+      expect(a.summary().coverage, closeTo(1, 1e-9));
+      final part = a.summary(
+        from: start.add(second * 10),
+        to: start.add(second * 20),
+      );
+      expect(part.coverage, closeTo(1, 1e-9));
+    });
+  });
+
+  test('a time repeated by mistake takes nothing from its twin', () {
+    final s = every(second, [for (var i = 0; i < 60; i++) 5.0 + i % 3])
+      ..insert(30, (start.add(second * 29), 9.0));
+    final a = Audit.of(s);
+    expect(a[30].reasons, [Reason.timeRepeated]);
+    expect(a.summary().coverage, closeTo(1, 1e-9));
+  });
+
+  test('a clock that was not set does not make millions of windows', () {
+    final s = [
+      for (var i = 0; i < 40; i++)
+        (DateTime.utc(1970).add(second * i), 5.0 + i % 3),
+      ...every(second, [for (var i = 0; i < 600; i++) 5.0 + i % 3]),
+    ];
+    final a = Audit.of(s);
+    expect(a.windows(minute), hasLength(11));
+    expect(a.rules.questions.single.about, 'clock');
+  });
+
+  test('windows smaller than the rhythm are all there', () {
+    final a = Audit.of(
+      every(minute, [for (var i = 0; i < 60; i++) 5.0 + i % 3]),
+    );
+    final w = a.windows(const Duration(seconds: 20)).toList();
+    expect(w.length, greaterThanOrEqualTo(59 * 3 + 1));
+    expect(w.every((x) => x.mean.value != null), isTrue);
+  });
+
+  test('two mixed sensors and an hour lost are questions', () {
+    final mixed = [
+      for (var i = 0; i < 400; i++) (i.isEven ? 20.0 : 1000.0) + i % 5,
+    ];
+    expect(
+      Audit.of(every(second, mixed)).rules.questions.single.about,
+      'two_sensors',
+    );
+    final spring = [
+      for (var i = 0; i < 300; i++)
+        (start.add(minute * (i < 120 ? i : i + 60)), 5.0 + i % 3),
+    ];
+    expect(Audit.of(spring).rules.questions.single.about, 'summer_time');
+  });
+
+  test('samples in disorder and a wind vane are questions', () {
+    final r = Random(4);
+    final mixed = every(second, [for (var i = 0; i < 100; i++) 5.0 + i % 3])
+      ..shuffle(r);
+    final asked = Audit.of(mixed).rules.questions.map((q) => q.about);
+    expect(asked, contains('order'));
+    // Around north, 358 and 2 take turns.
+    final vane = [
+      for (var i = 0; i < 3000; i++) (360 + 8 * (r.nextDouble() - 0.5)) % 360,
+    ];
+    expect(
+      Audit.of(every(second, vane)).rules.questions.single.about,
+      'direction',
+    );
+  });
+
+  test('the first and the last date there is do not overflow', () {
+    DateTime at(int us) => DateTime.fromMicrosecondsSinceEpoch(us, isUtc: true);
+    const edge = 8640000000000000000, s = 1000000;
+    final a = Audit.of([
+      for (var i = 0; i < 100; i++) (at(i * s - edge), 5.0 + i % 3),
+      for (var i = 0; i < 100; i++) (at(edge - (100 - i) * s), 5.0 + i % 3),
+    ]);
+    final gap = a.episodes.single;
+    expect(gap.isGap, isTrue);
+    expect(gap.length, greaterThan(const Duration(days: 100000000)));
+    expect(a.summary().coverage, inExclusiveRange(0, 1e-9));
+    expect(a.report(), contains('under 0.1% of the time'));
+    expect(a.report(), isNot(contains('-')));
+    expect(a.windows(minute), hasLength(4));
+    expect(a.windows(minute).last.to, at(edge));
+  });
+
+  test('the report never boasts of a check that sees little', () {
+    final v = [for (var i = 0; i < 600; i++) 10 * sin(i * pi / 3 + 0.3)];
+    final a = Audit.of(every(second, v));
+    expect(a.report(), contains('smaller jumps stay unseen'));
+    expect(
+      Audit.of(every(second, steady(60, 20, {9: 21}))).report(),
+      isNot(contains('within 0 deviations')),
+    );
+  });
+
+  group('a summary', () {
+    Reading at(int s, double v, [String? source]) =>
+        Reading(time: start.add(second * s), value: v, source: source);
+
+    test('does not depend on the order of its readings', () {
+      final all = [
+        for (var i = 0; i < 50; i++) at(2 * i, i * 1.0, 'a'),
+        for (var i = 0; i < 50; i++) at(2 * i + 1, 40, 'b'),
+      ];
+      final to = start.add(second * 100);
+      final s = Summary.of(all, from: start, to: to);
+      expect(s.sources, {'a': closeTo(0.5, 1e-9), 'b': closeTo(0.5, 1e-9)});
+      final t = Summary.of([...all]..shuffle(Random(2)), from: start, to: to);
+      expect(t.mean.value, closeTo(s.mean.value!, 1e-9));
+    });
+
+    test('refuses what makes no sense, and survives huge values', () {
+      final v = [for (var i = 0; i < 100; i++) 1e300 * (i % 7)];
+      expect(Audit.of(every(second, v)).report(), isNot(contains('Infinity')));
+      final to = start.add(second * 4);
+      for (final f in [
+        () => Summary.of(
+          [at(0, 1)],
+          from: start,
+          to: to,
+          minCoverage: double.nan,
+        ),
+        () => Summary.of([at(0, 1)], from: start, to: to, cadence: -second),
+        () => Audit.of(const [], min: 5, max: 1),
+        () => Audit.of(const [], min: double.nan),
+        () => Gate(min: 5, max: 1),
+      ]) {
+        expect(f, throwsA(isA<ArgumentError>()));
+      }
+      final huge = Summary.of(
+        [for (var i = 0; i < 4; i++) at(i, 1.6e308 + i * 1e306)],
+        from: start,
+        to: to,
+      );
+      expect(huge.mean.value!.isFinite, isTrue);
+    });
+  });
+
+  test('an absence is never good', () {
+    expect(Reading(time: start, value: null).quality, Quality.refused);
+    expect(Reading(time: start, value: 1).quality, Quality.good);
+  });
+
+  group('rules', () {
+    final learned = Audit.of(heartRate(600).samples).rules;
+
+    test('can be completed, kept and read back', () {
+      final more = learned.copyWith(min: 20, max: 250);
+      expect(more.spike, same(learned.spike));
+      expect(more.settings.first.because, 'from 20 to 250');
+      expect(more.settings, hasLength(learned.settings.length));
+      final back = Rules.fromJson(
+        jsonDecode(jsonEncode(more.toJson())) as Map<String, Object?>,
+      );
+      expect(jsonEncode(back.toJson()), jsonEncode(more.toJson()));
+      expect(() => Rules.fromJson({'min': 'low'}), throwsFormatException);
+    });
+
+    test('read from an empty map, have learned nothing', () {
+      expect(Rules.fromJson({}).learned, isFalse);
+      expect(Rules.fromJson({'min': 0, 'max': 50}).learned, isTrue);
+      expect(Rules.fromJson({'learned': false, 'min': 0}).learned, isFalse);
+    });
+
+    test('written by hand, say so', () {
+      final a = Audit.of(
+        every(second, [for (var i = 0; i < 40; i++) i * 1.0]),
+        rules: const Rules(min: 0, max: 50, gap: Duration(seconds: 3)),
+      );
+      expect(a.report(), contains('range (declared): from 0 to 50'));
+      expect(a.report(), contains('spike (off): not given'));
+    });
+  });
+
+  group('a gate', () {
+    test('learns a new rhythm at once', () {
+      final gate = Gate();
+      var t = start, silences = 0;
+      for (var i = 0; i < 8000; i++) {
+        t = t.add(i < 5000 ? second : second * 10);
+        for (final r in gate.add(t, 50.0 + i % 7)) {
+          if (r.silence != null) silences++;
+        }
+      }
+      expect(gate.rules.cadence, const Duration(seconds: 10));
+      expect(silences, lessThan(70));
+      for (var i = 0; i < 100; i++) {
+        gate.add(t = t.add(second), 50.0 + i % 7);
+      }
+      expect(gate.rules.cadence, second);
+    });
+
+    test('gives its last readings to the stream it follows', () async {
+      final gate = Gate.withRules(Audit.of(heartRate(200).samples).rules);
+      final source = StreamController<Sample>();
+      final out = <Reading>[];
+      final done = source.stream
+          .transform(gate)
+          .listen(out.add)
+          .asFuture<void>();
+      final s = heartRate(50);
+      s.samples.forEach(source.add);
+      await Future<void>.delayed(Duration.zero);
+      expect(out, hasLength(47));
+      expect(gate.tick(s.at(60)), isEmpty);
+      expect(out, hasLength(50));
+      expect(() => gate.bind(const Stream.empty()), throwsStateError);
+      await source.close();
+      await done;
+      expect(out, hasLength(50));
+      expect(await gate.bind(const Stream.empty()).toList(), isEmpty);
+    });
+
+    test('hands them over by itself after a while, if asked', () async {
+      final gate = Gate.withRules(
+        Audit.of(heartRate(200).samples).rules,
+        flushAfter: const Duration(milliseconds: 30),
+      );
+      final source = StreamController<Sample>();
+      final out = <Reading>[];
+      final heard = source.stream.transform(gate).listen(out.add);
+      heartRate(50).samples.forEach(source.add);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(out, hasLength(50));
+      await heard.cancel();
+      expect(source.hasListener, isFalse);
+      await source.close();
+    });
+  });
+}

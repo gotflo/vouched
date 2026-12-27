@@ -1,0 +1,24 @@
+name: vouched
+description: >-
+  Sensor readings that say what they are worth. Learns its own checks from the
+  data, then flags spikes, stuck sensors, gaps and placeholder codes, with the
+  reason.
+version: 0.1.0
+repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
+issue_tracker: https://github.com/gotflo/vouched/issues
+topics:
+  - sensors
+  - time-series
+  - data-quality
+  - statistics
+  - cli
+
+environment:
+  sdk: ^3.8.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
+
+executables:
+  vouched:

@@ -1,0 +1,191 @@
+import 'dart:math' as math;
+
+import 'reading.dart';
+import 'stats.dart';
+
+/// What a window of readings comes down to, and how much of it was measured.
+final class Summary {
+  Summary._(
+    this.from,
+    this.to,
+    this.coverage,
+    this.sources,
+    this.used,
+    this.seen,
+    this.mean,
+    this.min,
+    this.max,
+  );
+
+  /// Sums up the [readings] dated from [from] up to [to], [to] excluded.
+  ///
+  /// The time after a suspect or refused reading, or inside a gap, counts as
+  /// not measured. Below [minCoverage], there is no result: a mean over a
+  /// tenth of the window is not the mean of the window.
+  ///
+  /// [cadence] and [gap] come from the rules. Without them, the median
+  /// interval is used, and 2.5 times that.
+  ///
+  /// The order of [readings] does not matter. Give the one that precedes the
+  /// window and the one that follows it, if you have them: they tell how far
+  /// the values at the edges reach.
+  factory Summary.of(
+    Iterable<Reading> readings, {
+    required DateTime from,
+    required DateTime to,
+    Duration? cadence,
+    Duration? gap,
+    double minCoverage = 0.5,
+  }) {
+    if (!to.isAfter(from)) throw ArgumentError('The window is empty.');
+    if (!(minCoverage >= 0 && minCoverage <= 1)) {
+      throw RangeError.value(minCoverage, 'minCoverage', 'Not from 0 to 1');
+    }
+    for (final d in [cadence, gap]) {
+      if (d != null && d.isNegative) {
+        throw ArgumentError('A duration is negative.');
+      }
+    }
+    final start = from.microsecondsSinceEpoch, end = to.microsecondsSinceEpoch;
+    var all = [
+      for (final r in readings)
+        if (!r.reasons.contains(Reason.timeBackwards)) r,
+    ];
+    int at(int i) => all[i].time.microsecondsSinceEpoch;
+    for (var i = 1; i < all.length; i++) {
+      if (at(i) >= at(i - 1)) continue;
+      // Two sensors put end to end, for instance.
+      all = [...all]
+        ..sort(
+          (a, b) => a.time.microsecondsSinceEpoch.compareTo(
+            b.time.microsecondsSinceEpoch,
+          ),
+        );
+      break;
+    }
+
+    final steps = [
+      if (cadence == null)
+        for (var i = 1; i < all.length; i++)
+          if (at(i) > at(i - 1)) apart(at(i - 1), at(i)),
+    ]..sort();
+    final between = steps.isEmpty ? 0 : median(steps).round();
+    // How long samples that share a time last together.
+    int usual(int together) =>
+        cadence == null ? between : cadence.inMicroseconds * together;
+
+    var mean = 0.0, weight = 0.0;
+    var used = 0, seen = 0;
+    double? low, high;
+    var unchecked = false;
+    final bySource = <String, double>{};
+    var i = 0;
+    while (i < all.length && at(i) < end) {
+      // Samples that share a time share the interval that follows. A time
+      // repeated by mistake has no part in it.
+      var next = i, together = 0;
+      while (next < all.length && at(next) == at(i)) {
+        if (!all[next].reasons.contains(Reason.timeRepeated)) together++;
+        next++;
+      }
+      together = math.max(1, together);
+      final silence = apart(at(i), next < all.length ? at(next) : end);
+      final longest = gap?.inMicroseconds ?? 2.5 * usual(together);
+      final held = silence > longest || next == all.length
+          ? math.min(silence, usual(together))
+          : silence;
+      // A value read just before the window covers its beginning.
+      final until = held < apart(at(i), end) ? at(i) + held : end;
+      final covered = apart(math.max(at(i), start), until);
+      final part = covered <= 0 ? 0.0 : covered / together;
+      for (; i < next; i++) {
+        final r = all[i];
+        final inside = at(i) >= start;
+        if (inside) seen++;
+        final v = r.value;
+        final kept =
+            r.quality == Quality.good || r.quality == Quality.unchecked;
+        if (v == null || !kept) continue;
+        if (!inside && part == 0) continue;
+        if (inside) used++;
+        unchecked |= r.quality == Quality.unchecked;
+        low = low == null ? v : math.min(low, v);
+        high = high == null ? v : math.max(high, v);
+        if (part == 0) continue;
+        weight += part;
+        // Step by step, so that huge values do not overflow in a sum.
+        mean += (v - mean) * (part / weight);
+        if (r.source case final s?) {
+          bySource[s] = (bySource[s] ?? 0) + part;
+        }
+      }
+    }
+
+    // As decimals: the whole of time is longer than an integer can count.
+    final coverage = math.min(1.0, weight / (end.toDouble() - start));
+    final enough = weight > 0 && coverage >= minCoverage;
+    Reading result(double? v, String method) => Reading(
+      time: to,
+      value: enough ? v : null,
+      quality: !enough
+          ? Quality.refused
+          : unchecked
+          ? Quality.unchecked
+          : Quality.good,
+      reasons: [
+        if (!enough) Reason.lowCoverage else if (unchecked) Reason.learning,
+      ],
+      source: bySource.length == 1 ? bySource.keys.single : null,
+      method: method,
+      coverage: coverage,
+    );
+    return Summary._(
+      from,
+      to,
+      coverage,
+      {
+        for (final e in bySource.entries)
+          if (weight > 0) e.key: e.value / weight,
+      },
+      used,
+      seen,
+      result(weight > 0 ? mean : null, 'mean.time_weighted'),
+      result(low, 'extreme.minimum'),
+      result(high, 'extreme.maximum'),
+    );
+  }
+
+  /// The window.
+  final DateTime from, to;
+
+  /// The share of the window really measured, from 0 to 1.
+  final double coverage;
+
+  /// The share of the result that each source gave. Empty if none was named.
+  final Map<String, double> sources;
+
+  /// How many readings of the window were used, and how many it holds.
+  ///
+  /// Both are 0 in a window shorter than the rhythm that falls between two
+  /// samples. Its mean is then the value read just before it.
+  final int used, seen;
+
+  /// The mean, where each value counts for the time it covers.
+  final Reading mean;
+
+  /// The smallest and the largest value.
+  final Reading min, max;
+
+  /// A plain map, ready for `jsonEncode`.
+  Map<String, Object?> toJson() => {
+    'from': from.toIso8601String(),
+    'to': to.toIso8601String(),
+    'coverage': coverage,
+    if (sources.isNotEmpty) 'sources': sources,
+    'used': used,
+    'seen': seen,
+    'mean': mean.toJson(),
+    'min': min.toJson(),
+    'max': max.toJson(),
+  };
+}
