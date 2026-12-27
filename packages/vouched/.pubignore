@@ -4,3 +4,5 @@ Dockerfile
 build/
 doc/api/
 pubspec.lock
+tool/pictures.dart
+doc/images/signal_fr.png

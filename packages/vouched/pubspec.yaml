@@ -13,6 +13,12 @@ topics:
   - statistics
   - cli
 
+screenshots:
+  - description: Three simulated days of a greenhouse. Each fault is named, and left out of the mean.
+    path: doc/images/signal.png
+  - description: The report of the command on the same file, with every setting it learned and why.
+    path: doc/images/report.png
+
 environment:
   sdk: ^3.8.0
 

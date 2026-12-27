@@ -12,6 +12,8 @@ de l'air, vibration, fréquence cardiaque, niveau d'eau.
 
 [Read in English](README.md)
 
+![Trois jours simulés dans une serre : un saut, une valeur figée 6 heures, un trou de 5 heures et un code -999, chacun nommé. La moyenne de tout donne 20,3 degrés, celle des bonnes valeurs 21,9.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched/doc/images/signal_fr.png)
+
 ## Commencer
 
 ```dart
@@ -60,6 +62,8 @@ docker run --rm -v "$PWD:/data:ro" ghcr.io/gotflo/vouched donnees.csv
 ```
 
 Pour écrire un fichier avec `--flags`, retire `:ro` et ajoute `--user "$(id -u)"`.
+
+![Le rapport de la commande sur la même serre simulée : ce qu'elle a trouvé, ce qu'elle a appris, et où.](doc/images/report.png)
 
 Elle trouve seule le séparateur, la virgule décimale, les milliers, la colonne du
 temps et son format, puis dit en première ligne ce qu'elle a compris et ce qu'elle

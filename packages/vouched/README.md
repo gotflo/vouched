@@ -12,6 +12,8 @@ vibration, heart rate, water level.
 
 [Lire en français](https://github.com/gotflo/vouched/blob/main/packages/vouched/README.fr.md)
 
+![Three simulated days of a greenhouse: a spike, a value stuck for 6 hours, a gap of 5 hours and a -999 code, each one named. The mean of everything is 20.3 degrees, the mean of good values 21.9.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched/doc/images/signal.png)
+
 ## Start
 
 ```dart
@@ -103,6 +105,8 @@ docker run --rm -v "$PWD:/data:ro" ghcr.io/gotflo/vouched data.csv
 ```
 
 To write a file with `--flags`, leave `:ro` out and add `--user "$(id -u)"`.
+
+![The report of the command on the same simulated greenhouse: what it found, what it learned, and where.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched/doc/images/report.png)
 
 It finds the separator, the decimal comma, the thousands, the column of time and
 its format on its own, then says on the first line what it understood and what it
