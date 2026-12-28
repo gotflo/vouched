@@ -1,0 +1,34 @@
+name: vouched_chart
+description: >-
+  A chart that shows what a sensor really measured. Spikes, stuck values, gaps
+  and codes such as -999 are named and explained, live or on past data. Every
+  color and word is yours.
+version: 0.1.0
+repository: https://github.com/gotflo/vouched/tree/main/packages/vouched_chart
+issue_tracker: https://github.com/gotflo/vouched/issues
+topics:
+  - charts
+  - sensors
+  - time-series
+  - data-quality
+  - widget
+
+screenshots:
+  - description: Three simulated days of a greenhouse. Each fault is named on the curve, and a -999 code no longer spoils the mean.
+    path: doc/images/chart.png
+  - description: On a phone, in dark colors. Numbers and a list replace the names, and two ribbons sum up two sensors.
+    path: doc/images/phone.png
+
+environment:
+  sdk: ^3.8.0
+  flutter: '>=3.32.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vouched: ^0.4.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

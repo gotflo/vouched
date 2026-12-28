@@ -1,0 +1,15 @@
+# Made on this machine by "flutter create ."
+.dart_tool/
+build/
+pubspec.lock
+android/
+ios/
+web/
+windows/
+linux/
+macos/
+test/
+.metadata
+*.iml
+README.md
+analysis_options.yaml

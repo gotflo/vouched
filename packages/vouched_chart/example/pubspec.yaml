@@ -1,0 +1,15 @@
+name: vouched_chart_example
+description: Three charts of simulated sensors.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vouched_chart:
+    path: ../
+
+flutter:
+  uses-material-design: true
