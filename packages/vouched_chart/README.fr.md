@@ -1,5 +1,9 @@
 # vouched_chart
 
+[![essais](https://img.shields.io/github/actions/workflow/status/gotflo/vouched/paquets.yml?branch=main&label=essais)](https://github.com/gotflo/vouched/actions/workflows/paquets.yml)
+[![note pub.dev](https://img.shields.io/pub/points/vouched_chart?label=note%20pub.dev)](https://pub.dev/packages/vouched_chart/score)
+[![version](https://img.shields.io/pub/v/vouched_chart?label=version&color=blue)](https://pub.dev/packages/vouched_chart)
+
 Un graphique Flutter qui montre ce qu'un capteur a vraiment mesuré.
 
 La plupart des graphiques dessinent un saut, un capteur figé et un `-999` comme
@@ -15,6 +19,13 @@ dans tes données ce qui est normal.
 [Read in English](https://github.com/gotflo/vouched/blob/main/packages/vouched_chart/README.md)
 
 ![Trois jours simulés d'une serre. Un saut, une valeur figée pendant 5,8 heures, un trou de 5,2 heures et un code -999 sont nommés sur la courbe. La moyenne est de 22,2 degrés, valeurs douteuses comprises, la brute de 19,7.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/chart_fr.png)
+
+## Plateformes
+
+| | Android | iOS | macOS | Web | Linux | Windows |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Prise en charge | Oui | Oui | Oui | Oui | Oui | Oui |
+| Essayée | sur un téléphone | pas encore | essais automatiques | dans Chrome | essais automatiques | essais automatiques |
 
 ## Commencer
 

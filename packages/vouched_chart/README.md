@@ -1,5 +1,9 @@
 # vouched_chart
 
+[![tests](https://img.shields.io/github/actions/workflow/status/gotflo/vouched/paquets.yml?branch=main&label=tests)](https://github.com/gotflo/vouched/actions/workflows/paquets.yml)
+[![pub points](https://img.shields.io/pub/points/vouched_chart?label=pub%20points)](https://pub.dev/packages/vouched_chart/score)
+[![pub](https://img.shields.io/pub/v/vouched_chart?label=pub&color=blue)](https://pub.dev/packages/vouched_chart)
+
 A Flutter chart that shows what a sensor really measured.
 
 Most charts draw a glitch, a frozen sensor and a `-999` like any other value, and
@@ -14,6 +18,13 @@ data what is normal.
 [Lire en français](https://github.com/gotflo/vouched/blob/main/packages/vouched_chart/README.fr.md)
 
 ![Three simulated days of a greenhouse. A spike, a value stuck for 5.8 hours, a gap of 5.2 hours and a -999 code are named on the curve. The mean is 22.2 degrees, doubtful values included, the raw one 19.7.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/chart.png)
+
+## Platforms
+
+| | Android | iOS | macOS | Web | Linux | Windows |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Supported | Yes | Yes | Yes | Yes | Yes | Yes |
+| Tried | on a phone | not yet | automatic tests | in Chrome | automatic tests | automatic tests |
 
 ## Start
 

@@ -1,3 +1,8 @@
+## 0.1.2
+
+The README says on which platforms the chart was tried, and shows the state of its tests. The code
+does not change.
+
 ## 0.1.1
 
 - No more deprecation notice with Flutter 3.50 and later. The chart itself does
