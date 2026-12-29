@@ -211,11 +211,50 @@ void main() {
     await t.tapAt(
       t.getTopLeft(drawing) + Offset((place.left + place.right) / 2, 100),
     );
+    final panel = find.textContaining('No usable value for ');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(t.getSemantics(panel), containsSemantics(isLiveRegion: true));
     final before = await later(), after = await later();
     expect(before, isNotEmpty);
     expect(after, isNot(before));
+    // A screen reader reads it once, not each time it grows.
+    expect(t.getSemantics(panel), containsSemantics(isLiveRegion: false));
     await t.pumpWidget(const SizedBox());
     g.dispose();
+  });
+
+  testWidgets('a tap is read aloud, even with samples at each image', (
+    t,
+  ) async {
+    final g = LiveGate();
+    addTearDown(g.dispose);
+    var i = 0;
+    void hear(int n) {
+      for (final end = i + n; i < end; i++) {
+        g.add(s(i), i < 150 ? wave(i) : 71.5);
+      }
+    }
+
+    hear(210);
+    await t.pumpWidget(page(VouchedChart.live(g)));
+    final place = painter(t).plan.places.single;
+    await t.tapAt(
+      t.getTopLeft(drawing) + Offset((place.left + place.right) / 2, 100),
+    );
+    // On the first image, the panel is still fully transparent.
+    hear(2);
+    await t.pump();
+    final said = <String>{};
+    for (var image = 0; image < 20; image++) {
+      hear(2);
+      await t.pump(const Duration(milliseconds: 16));
+      final panel = t.getSemantics(find.textContaining('The value stays at '));
+      expect(panel, containsSemantics(isLiveRegion: true));
+      said.add(panel.label);
+    }
+    // In the same words, or it would be read again.
+    expect(said, hasLength(1));
   });
 
   testWidgets('a current of some nanoamperes', (t) async {
@@ -234,9 +273,10 @@ void main() {
       (i) => (i < 300 ? 20 : 30) + (i % 5) * 0.1,
       at: (i) => s(i < 300 ? i : 2 * i - 300),
     );
-    await t.pumpWidget(page(VouchedChart(a)));
+    await t.pumpWidget(page(VouchedChart(a, title: 'Pump')));
     expect(partOf(a, null, null).series.faults, isEmpty);
     expect(find.textContaining('raw'), findsNothing);
+    expect(t.getSemantics(drawing).label, 'Pump, No fault found');
   });
 
   test('the raw mean differs by the faults, and by nothing else', () {
@@ -404,6 +444,11 @@ void main() {
     expect(raw((i) => i >= 100 && i < 140 ? 70 : wave(i)), isNull);
     expect(raw((i) => i == 150 ? null : wave(i)), isNull);
     expect(raw((i) => i == 150 ? -999 : wave(i)), isNotNull);
+    // A time that goes back is in neither mean.
+    final back = audit(300, wave, at: (i) => s(i == 150 ? 20 : i));
+    final shown = partOf(back, null, null);
+    expect(shown.series.faults.single.reason, Reason.timeBackwards);
+    expect(shown.raw, isNull);
   });
 
   testWidgets('a mark is hollow when its value still counts', (t) async {

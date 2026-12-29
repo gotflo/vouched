@@ -130,10 +130,11 @@ One thin band for a whole signal, with the share of good values and the mean.
 - The chart and the ribbon cannot stand directly inside an `IntrinsicHeight`, an
   `IntrinsicWidth` or an `AlertDialog`. A `Dialog` is fine.
 - It takes 30 samples to learn what is normal. With fewer, it only refuses an
-  empty or infinite value, a code you gave, or a value outside your limits.
+  empty or infinite value, a code you gave, a value outside your limits, or a
+  time that goes back.
 - It says what `vouched` found, no more. A fault that looks like a normal value is
   not seen.
 
-## Licence
+## License
 
 BSD 3-Clause.

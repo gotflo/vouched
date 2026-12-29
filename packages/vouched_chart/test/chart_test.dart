@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -450,6 +452,46 @@ void main() {
     await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(t, meetsGuideline(textContrastGuideline));
     handle.dispose();
+  });
+
+  testWidgets('with one fault, a screen reader goes to it and back', (t) async {
+    final handle = t.ensureSemantics();
+    screen(t, 1000);
+    await t.pumpWidget(page(VouchedChart(Audit.of(long(300, faults: 1)))));
+    expect(
+      t.getSemantics(drawing),
+      containsSemantics(isSlider: true, isImage: false, value: 'Spike: 1'),
+    );
+    t.semantics.increase(find.semantics.byValue('Spike: 1'));
+    await t.pumpAndSettle();
+    final reason = t.getSemantics(drawing).value;
+    expect(reason, startsWith('Spike, '));
+    t.semantics.decrease(find.semantics.byValue(reason));
+    await t.pumpAndSettle();
+    expect(t.getSemantics(drawing).value, 'Spike: 1');
+    handle.dispose();
+  });
+
+  testWidgets('Escape gives up the fault, then closes the dialog', (t) async {
+    screen(t, 1000);
+    await t.pumpWidget(page(const Text('Page')));
+    unawaited(
+      showDialog<void>(
+        context: t.element(find.text('Page')),
+        builder: (_) => Dialog(child: VouchedChart(greenhouseAudit)),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Spike, '), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('Tap a fault to know why'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(VouchedChart), findsNothing);
   });
 
   testWidgets('a screen reader never hears the fault that leaves', (t) async {

@@ -179,8 +179,8 @@ abstract class VouchedLabels {
   /// The name of a fault and how many there are.
   String counted(String name, int count) => '$name: $count';
 
-  /// What a screen reader says of the whole chart. Unless the signal was
-  /// [judged], it does not say that all is well.
+  /// What a screen reader says of the whole chart, never empty. The [title] may
+  /// be. Unless the signal was [judged], it does not say that all is well.
   String summary(
     String title,
     Map<Reason?, int> faults, {
@@ -245,7 +245,7 @@ class VouchedEnglish extends VouchedLabels {
           'No usable value for ${span(fault.length)}. Nothing is made up to fill it.',
       },
       Reason.spike =>
-        '$value, far from its neighbours, then the signal comes back.$out',
+        '$value, far from its neighbors, then the signal comes back.$out',
       Reason.stuck => switch (rules.stuckAfter) {
         final most? =>
           'The value stays at $value. This signal rarely holds one value for more than $most samples in a row.$out',

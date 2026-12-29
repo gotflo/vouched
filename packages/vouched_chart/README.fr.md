@@ -137,8 +137,8 @@ Une bande fine pour tout un signal, avec la part de bonnes valeurs et la moyenne
 - Le graphique et la bande ne peuvent pas se placer directement dans un
   `IntrinsicHeight`, un `IntrinsicWidth` ou un `AlertDialog`. Un `Dialog` convient.
 - Il faut 30 mesures pour apprendre ce qui est normal. Avec moins, il refuse
-  seulement une valeur vide ou infinie, un code que tu as donné, ou une valeur
-  hors de tes limites.
+  seulement une valeur vide ou infinie, un code que tu as donné, une valeur hors
+  de tes limites, ou une heure qui recule.
 - Il dit ce que `vouched` a trouvé, rien de plus. Un défaut qui ressemble à une
   valeur normale ne se voit pas.
 

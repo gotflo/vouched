@@ -23,7 +23,7 @@ final class Fault {
   final DateTime to;
 
   /// Where it stands on the axis: [from], unless the time itself is wrong. It
-  /// is then the time of the sample that came just before.
+  /// is then the time of the last usable value before it.
   final DateTime at;
 
   /// How many samples it holds, 0 for a gap.
@@ -32,8 +32,8 @@ final class Fault {
   /// What the sensor said on the first one.
   final double? value;
 
-  /// Whether it stays out of the mean. A doubtful value stays in, unless you
-  /// asked for `LeaveOut.marked`.
+  /// Whether it stays out of the mean. A doubtful value stays in, unless its
+  /// time is repeated or you asked for `LeaveOut.marked`.
   final bool leftOut;
 
   /// Whether the sensor was silent.

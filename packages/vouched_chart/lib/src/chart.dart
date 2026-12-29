@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -114,8 +115,11 @@ class _VouchedChartState extends State<VouchedChart>
   Fault? _chosen;
 
   /// Whether a screen reader reads the panel by itself. Not after a step, since
-  /// the chart has just said the same thing, nor each time a fault grows, live.
+  /// the chart has just said the same thing. For one second, in the same words:
+  /// a fault that grows, live, is read once.
   bool _aloud = true;
+  String? _told;
+  Timer? _hush;
   double? _pointer;
   bool _focused = false, _listed = false;
 
@@ -149,6 +153,7 @@ class _VouchedChartState extends State<VouchedChart>
 
   @override
   void dispose() {
+    _hush?.cancel();
     widget.gate?.removeListener(_heard);
     PaintingBinding.instance.systemFonts.removeListener(_fontsCame);
     _ink.forget();
@@ -169,8 +174,16 @@ class _VouchedChartState extends State<VouchedChart>
     setState(() {
       _chosen = fault;
       _aloud = aloud;
+      _told = null;
       _pointer = null;
     });
+    _hush?.cancel();
+    if (aloud && fault != null) {
+      _hush = Timer(
+        const Duration(seconds: 1),
+        () => setState(() => _aloud = false),
+      );
+    }
     updateKeepAlive();
     widget.onSelected?.call(fault);
   }
@@ -181,7 +194,6 @@ class _VouchedChartState extends State<VouchedChart>
     if (_chosen == null) return;
     for (final f in series.faults) {
       if (f != _chosen) continue;
-      if (f.count != _chosen!.count) _aloud = false;
       _chosen = f;
       return;
     }
@@ -213,8 +225,11 @@ class _VouchedChartState extends State<VouchedChart>
     return next >= 0 && next < faults.length ? faults[next].fault : null;
   }
 
+  /// Before the first fault comes the tally. With a single one, there would be
+  /// nowhere to go, and a screen reader would lose its slider.
   void _step(int by) {
-    if (_beside(by) case final fault?) _choose(fault, aloud: false);
+    final next = _beside(by);
+    if (next != null || by < 0) _choose(next, aloud: false);
   }
 
   Series _read() {
@@ -435,21 +450,19 @@ class _VouchedChartState extends State<VouchedChart>
         widget.labels.summary(name, series.tally, judged: series.rules.learned);
     return Semantics(
       container: true,
-      image: true,
+      image: !steps,
+      slider: steps,
       label: steps ? title ?? '' : sum(title ?? ''),
       value: steps ? said(chosen?.fault) ?? sum('') : null,
       increasedValue: said(after),
-      decreasedValue: said(before),
+      decreasedValue: said(before) ?? (chosen == null ? null : sum('')),
       onIncrease: after == null ? null : () => _step(1),
-      onDecrease: before == null ? null : () => _step(-1),
+      onDecrease: before == null && chosen == null ? null : () => _step(-1),
       child: FocusableActionDetector(
         enabled: plan.places.isNotEmpty,
         onShowFocusHighlight: (on) => setState(() => _focused = on),
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.arrowRight): _StepIntent(1),
-          SingleActivator(LogicalKeyboardKey.arrowLeft): _StepIntent(-1),
-          SingleActivator(LogicalKeyboardKey.escape): _StepIntent(0),
-        },
+        // With no fault to give up, Escape is left to the dialog around.
+        shortcuts: {..._arrows, if (_chosen != null) ..._escape},
         actions: {
           _StepIntent: CallbackAction<_StepIntent>(
             onInvoke: (i) => i.by == 0 ? _choose(null) : _step(i.by),
@@ -560,6 +573,7 @@ class _VouchedChartState extends State<VouchedChart>
         ? (series.rules.learned ? labels.allGood : labels.unchecked)
         : labels.invitation;
     final lines = width < 480 ? 4.2 : 2.8;
+    final told = fault != null && _aloud ? _told ??= '$title\n$text' : null;
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Container(
@@ -590,7 +604,9 @@ class _VouchedChartState extends State<VouchedChart>
           ),
           child: Semantics(
             key: ValueKey(fault),
-            liveRegion: fault != null && _aloud,
+            liveRegion: told != null,
+            label: told,
+            excludeSemantics: told != null,
             container: true,
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -612,6 +628,12 @@ class _StepIntent extends Intent {
 
   final int by;
 }
+
+const _arrows = {
+  SingleActivator(LogicalKeyboardKey.arrowRight): _StepIntent(1),
+  SingleActivator(LogicalKeyboardKey.arrowLeft): _StepIntent(-1),
+};
+const _escape = {SingleActivator(LogicalKeyboardKey.escape): _StepIntent(0)};
 
 /// One line of the list: a disc of the color of the fault, and its name.
 class _Item extends StatelessWidget {
@@ -752,8 +774,12 @@ Shown _sumUp(Audit audit, [DateTime? from, DateTime? to]) {
       ? audit.summary()
       : _ends(audit, from ?? when(all.start), to, when(all.end));
   // Only a number left out moves the mean: not a gap, a doubt, or an empty value.
-  if (summary == null ||
-      all.faults.every((f) => !f.leftOut || !(f.value?.isFinite ?? false))) {
+  // One whose time goes back is in neither.
+  bool moves(Fault f) =>
+      f.leftOut &&
+      f.reason != Reason.timeBackwards &&
+      (f.value?.isFinite ?? false);
+  if (summary == null || !all.faults.any(moves)) {
     return (series: all, summary: summary, raw: null);
   }
   // The same calculation, as if every value had been good: the two means differ
