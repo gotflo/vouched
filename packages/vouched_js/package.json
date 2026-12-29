@@ -1,0 +1,58 @@
+{
+  "name": "@gotflo/vouched",
+  "version": "0.4.1",
+  "description": "Catches bad sensor readings before they spoil your averages and alerts. Learns what is normal for each sensor, and explains each mark, live or on past data.",
+  "keywords": [
+    "sensor",
+    "time-series",
+    "data-quality",
+    "outlier",
+    "spike-detection",
+    "anomaly-detection",
+    "hampel",
+    "iot",
+    "qartod"
+  ],
+  "license": "BSD-3-Clause",
+  "author": "gotflo (https://github.com/gotflo)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gotflo/vouched.git",
+    "directory": "packages/vouched_js"
+  },
+  "homepage": "https://github.com/gotflo/vouched/tree/main/packages/vouched_js#readme",
+  "bugs": "https://github.com/gotflo/vouched/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.fr.md",
+    "CHANGELOG.md",
+    "LICENSE-dart"
+  ],
+  "scripts": {
+    "build": "node tool/build.mjs",
+    "test": "node --test test/use.test.mjs test/same_as_dart.test.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

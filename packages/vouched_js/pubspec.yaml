@@ -1,0 +1,13 @@
+name: vouched_js
+description: The bridge that gives vouched to JavaScript. Published on npm, not on pub.dev.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  vouched:
+    path: ../vouched
+
+dev_dependencies:
+  lints: ^6.0.0
