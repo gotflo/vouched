@@ -36,7 +36,8 @@ light or dark.
 
 If your app uses `material_ui`, the Material package for Flutter 3.47 and later,
 put its `MaterialUiCompatibilityBridge` around the chart. Without it, the chart
-does not see your theme.
+does not see your theme. This bridge is temporary, and Flutter marks it as
+deprecated.
 
 - Tap a fault, or use the arrow keys, to know why it is one. A tap elsewhere, or
   the mouse, reads a value and its time.
@@ -99,7 +100,8 @@ VouchedChart(
 The words are in English. `VouchedLabels.fr()` puts them in French.
 
 To give the same look to every chart, put the style in your theme:
-`ThemeData(extensions: const [VouchedStyle(line: Colors.teal)])`.
+`ThemeData(extensions: const [VouchedStyle(line: Colors.teal)])`. With
+`material_ui`, the theme cannot carry it: give the same `style` to each chart.
 
 A color too close to the background is made a little stronger, just enough to be
 read. `keepReadable: false` turns that off.

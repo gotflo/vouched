@@ -1,8 +1,9 @@
 ## 0.1.1
 
-- No more deprecation notice with Flutter 3.47 and later. The chart itself does
+- No more deprecation notice with Flutter 3.50 and later. The chart itself does
   not change.
-- The README says how to keep your theme in an app that uses `material_ui`.
+- The README says how to keep your theme and your style in an app that uses
+  `material_ui`.
 
 ## 0.1.0
 

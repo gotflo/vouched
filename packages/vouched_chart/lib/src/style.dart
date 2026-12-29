@@ -67,6 +67,9 @@ enum VouchedPart {
 /// ```dart
 /// ThemeData(extensions: const [VouchedStyle(line: Colors.teal)])
 /// ```
+///
+/// In an app that uses `material_ui`, the theme cannot carry it: give it to each
+/// chart.
 @immutable
 class VouchedStyle extends ThemeExtension<VouchedStyle> {
   /// Sets what you want to change.

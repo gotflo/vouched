@@ -37,7 +37,8 @@ thème, clair ou sombre.
 
 Si ton application utilise `material_ui`, le paquet Material pour Flutter 3.47 et
 plus, entoure le graphique de son `MaterialUiCompatibilityBridge`. Sans lui, le
-graphique ne voit pas ton thème.
+graphique ne voit pas ton thème. Ce pont est temporaire, et Flutter le marque
+comme déprécié.
 
 - Touche un défaut, ou utilise les flèches du clavier, pour savoir pourquoi c'en
   est un. Un doigt ailleurs, ou la souris, donne une valeur et son heure.
@@ -107,7 +108,9 @@ VouchedChart(
 Les mots sont en anglais par défaut. `VouchedLabels.fr()` les met en français.
 
 Pour donner le même style à tous les graphiques, mets-le dans ton thème :
-`ThemeData(extensions: const [VouchedStyle(line: Colors.teal)])`.
+`ThemeData(extensions: const [VouchedStyle(line: Colors.teal)])`. Avec
+`material_ui`, le thème ne peut pas le porter : donne le même `style` à chaque
+graphique.
 
 Une couleur trop proche du fond est un peu renforcée, juste assez pour se lire.
 `keepReadable: false` l'interdit.
