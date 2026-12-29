@@ -115,8 +115,8 @@ class _VouchedChartState extends State<VouchedChart>
   Fault? _chosen;
 
   /// Whether a screen reader reads the panel by itself. Not after a step, since
-  /// the chart has just said the same thing. For one second, in the same words:
-  /// a fault that grows, live, is read once.
+  /// the chart has just said the same thing. For five seconds, since a slow phone
+  /// may be late, and in the same words: a fault that grows, live, is read once.
   bool _aloud = true;
   String? _told;
   Timer? _hush;
@@ -180,7 +180,7 @@ class _VouchedChartState extends State<VouchedChart>
     _hush?.cancel();
     if (aloud && fault != null) {
       _hush = Timer(
-        const Duration(seconds: 1),
+        const Duration(seconds: 5),
         () => setState(() => _aloud = false),
       );
     }

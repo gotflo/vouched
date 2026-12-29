@@ -153,7 +153,7 @@ void main() {
       expect(find.textContaining(title), findsOneWidget);
     }
     // It grew, and a screen reader does not say it again at each sample.
-    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 5));
     expect(t.getSemantics(find.textContaining(title)), read(false));
     handle.dispose();
     await t.pumpWidget(const SizedBox());

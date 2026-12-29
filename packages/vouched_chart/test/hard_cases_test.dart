@@ -219,6 +219,7 @@ void main() {
     expect(before, isNotEmpty);
     expect(after, isNot(before));
     // A screen reader reads it once, not each time it grows.
+    await t.pump(const Duration(seconds: 5));
     expect(t.getSemantics(panel), containsSemantics(isLiveRegion: false));
     await t.pumpWidget(const SizedBox());
     g.dispose();
