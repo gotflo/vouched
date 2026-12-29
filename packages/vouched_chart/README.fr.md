@@ -123,8 +123,8 @@ Une bande fine pour tout un signal, avec la part de bonnes valeurs et la moyenne
   Après neuf défauts, ou s'ils sont trop proches, la liste les compte par sorte,
   et chaque appui mène au suivant.
 - Un lecteur d'écran dit combien il y a de défauts de chaque sorte, puis les
-  parcourt un à un, avec la raison de chacun. Essayé avec TalkBack sur un
-  téléphone Android.
+  parcourt un à un, avec la raison de chacun. Essayé avec TalkBack, le
+  lecteur d'écran d'Android.
 - Le texte suit la taille choisie sur l'appareil, et rien n'est animé quand il
   demande moins de mouvement.
 

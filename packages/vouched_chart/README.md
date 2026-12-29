@@ -117,8 +117,8 @@ One thin band for a whole signal, with the share of good values and the mean.
   they are too close, the list counts them by kind, and each tap goes to the next
   one.
 - A screen reader says how many faults of each kind there are, then goes through
-  them one by one, with the reason for each. Tried with TalkBack on an Android
-  phone.
+  them one by one, with the reason for each. Tried with TalkBack, the
+  screen reader of Android.
 - The text follows the size set on the device, and nothing is animated when it
   asks for less motion.
 
