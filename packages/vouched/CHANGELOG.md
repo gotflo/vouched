@@ -1,3 +1,28 @@
+## 0.4.1
+
+Fixed: a lone value far too large, such as 2147483647 among temperatures, was not marked. It
+went into the mean, and hid the plain spikes. Such a value is now marked, and hides nothing.
+
+This took a value about a billion times larger than the smallest step of the sensor: from 10
+million for steps of 0.01. The same value seen three times or more was already refused, as a
+code.
+
+Fixed: a mean stayed good when one doubtful value, far away, had moved it. It is now suspect
+as soon as doubtful values move it by more than a fifth of the standard deviation of the
+others. The verdict of each reading does not change.
+
+Fixed: `Audit.of` ignored `min`, `max` and `placeholders` when it was also given `rules`, and did
+not say so. They are now added to these rules.
+
+Corrected in the documentation:
+
+- the live example, which did not compile with a stream of plain numbers;
+- how to add a code to the ones already learned;
+- the speed, about 400,000 readings per second and not half a million;
+- the faults found in the new river, 63% against 73% for the usual Hampel filter, which the README
+  and the results did not give;
+- how long a live gate takes to learn a new noise or a new rhythm.
+
 ## 0.4.0
 
 What is only doubtful now stays in the results, marked. Only what is surely wrong is left

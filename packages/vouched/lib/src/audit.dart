@@ -79,7 +79,7 @@ final class Excursion {
   /// How many values are far away.
   final int count;
 
-  /// The middle of these values, and the last one before.
+  /// The middle of these values, and the usual level around them.
   final double level, usual;
 
   /// How long it lasts.
@@ -151,11 +151,15 @@ final class Audit {
 
   /// Checks [samples]. Give [min] and [max] if you know what is physically
   /// possible, and [placeholders] if the sensor has its own code for
-  /// "nothing". Everything else is learned, unless you give [rules].
+  /// "nothing". Everything else is learned, unless you give [rules]: then these
+  /// three are added to them.
   ///
   /// What is surely wrong is left out of the results. What is only doubtful is
   /// marked and stays in, and [toReview] says where to look. [leaveOut] changes
   /// that.
+  ///
+  /// Give the samples in the order they were read, oldest or newest first. A
+  /// time that goes back is refused.
   factory Audit.of(
     Iterable<Sample> samples, {
     double? min,
@@ -205,7 +209,14 @@ final class Audit {
       reversed ? values.reversed.toList() : values,
     );
     var used =
-        rules ?? learn(us, x, min: min, max: max, placeholders: placeholders);
+        rules?.copyWith(
+          min: min,
+          max: max,
+          placeholders: placeholders.isEmpty
+              ? null
+              : {...rules.placeholders, ...placeholders},
+        ) ??
+        learn(us, x, min: min, max: max, placeholders: placeholders);
     if (leaveOut != null) used = used.copyWith(leaveOut: leaveOut);
     final a = Audit._(used, source, reversed, x.length);
     var i = 0;
@@ -283,7 +294,7 @@ final class Audit {
   /// How many samples there are.
   int get length => _us.length;
 
-  /// The reading at place [i], in order of time.
+  /// The reading at place [i], in the order they were read, oldest first.
   Reading operator [](int i) =>
       readingOf(_us[i], _raw[i], _mask[i], _silence[i], source);
 
@@ -574,7 +585,8 @@ final class Audit {
   /// sensor alone cannot tell, so these values are kept, and a person decides.
   ///
   /// A jump is large when it is more than twice what the signal usually covers
-  /// in a day, or in an hour or a minute for a short series. The usual level is
+  /// in a day, or in an hour or a minute for a short series, and at least 20
+  /// times the noise. The usual level is
   /// the one of the 30 days around, or hours, or minutes: a level that lasts as
   /// long is the usual one. Two stays less than a day apart are one.
   late final List<Excursion> excursions =
@@ -689,9 +701,10 @@ final class Audit {
   }
 
   /// The parts of the series whose results depend on what the checks doubted,
-  /// the most affected first: where a person should look, and decide. What was
-  /// refused, such as a code for "nothing", leaves no doubt and is not counted.
-  /// Neither is a code that may mean "nothing": one answer settles them all, and
+  /// the most affected first: where a person should look, and decide. A spike
+  /// that was left out counts too. A code for "nothing", a value outside the
+  /// range and a time that goes back leave no doubt, and do not. Neither does a
+  /// code that may mean "nothing": one answer settles them all, and
   /// [Rules.questions] asks for it.
   ///
   /// A part is listed when its highest value, its lowest or its mean moves by

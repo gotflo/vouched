@@ -1,5 +1,9 @@
 # vouched
 
+[![tests](https://img.shields.io/github/actions/workflow/status/gotflo/vouched/paquets.yml?branch=main&label=tests)](https://github.com/gotflo/vouched/actions/workflows/paquets.yml)
+[![pub points](https://img.shields.io/pub/points/vouched?label=pub%20points)](https://pub.dev/packages/vouched/score)
+[![pub](https://img.shields.io/pub/v/vouched?label=pub&color=blue)](https://pub.dev/packages/vouched)
+
 Catches bad sensor readings before they reach your averages, your charts and your alerts.
 
 Sensors glitch, freeze, go silent, or write `-999` when someone unplugs them. One value like
@@ -39,8 +43,15 @@ its output are in [the results](https://github.com/gotflo/vouched/blob/main/pack
 | stores files or sends them on | writes a quality flag next to each value |
 
 It runs wherever Dart runs: a phone, a browser, a server. It has no dependencies and never
-uses the network, so the readings stay where they are. On my computer, it checks about half a
-million readings per second on past data.
+uses the network, so the readings stay where they are. On my computer, it checks about 400,000
+readings per second on past data.
+
+## Platforms
+
+| | Android | iOS | macOS | Web | Linux | Windows |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Supported | Yes | Yes | Yes | Yes | Yes | Yes |
+| Tried | on a phone | not yet | automatic tests | in Chrome | automatic tests | automatic tests |
 
 ## Start
 
@@ -51,7 +62,7 @@ dart pub add vouched
 ```dart
 import 'package:vouched/vouched.dart';
 
-// samples: pairs (DateTime, double?), with null for a missing value
+// samples: pairs (DateTime, double?) in the order they were read, null for a missing value
 final audit = Audit.of(samples, source: 'thermometer');
 print(audit.report());
 ```
@@ -90,8 +101,8 @@ With a CSV file, [one command](#on-a-file) does the same.
 ## In your code
 
 **Each value has a verdict.** What is surely wrong is refused: its value is `null`, never
-zero. What is only doubtful is suspect: it keeps its number, and counts in the mean. What the
-sensor said stays in `raw`.
+zero. What is only doubtful is suspect: it keeps its number, and counts in the mean, except a
+repeated time. What the sensor said stays in `raw`.
 
 ```dart
 final r = audit[30];
@@ -101,11 +112,12 @@ r.reasons; // [Reason.spike]
 ```
 
 You have the last word: `LeaveOut.marked` leaves out the doubtful values too, and
-`LeaveOut.nothing` keeps every value but a known code or one outside your range.
+`LeaveOut.nothing` keeps every value but a known code, one outside your range, or a time that
+goes back.
 
 **The mean says what it stands on.** Each value counts for the time it covers, and a gap
 counts for nothing. With less than half of the time measured, there is no mean. When doubtful
-values hold more than a twentieth of it, the mean is suspect too.
+values hold more than a twentieth of it, or clearly move the mean, the mean is suspect too.
 
 ```dart
 final s = audit.summary();
@@ -132,7 +144,7 @@ event. Those values are kept, because one sensor alone cannot tell which.
 **The same checks, live.** A gate learns as the values come in.
 
 ```dart
-stream.transform(Gate(source: 'strap', min: 20, max: 250)).listen(print);
+Gate(source: 'strap', min: 20, max: 250).bind(stream).listen(print);
 ```
 
 Each verdict comes three readings late, since a spike only shows once the signal has come
@@ -144,7 +156,10 @@ answer: is -200 a code from the manufacturer? Are these short peaks a fault, or 
 opens? Add what you know with `copyWith`, and save the rules with `toJson`.
 
 ```dart
-final rules = audit.rules.copyWith(min: -20, max: 50);
+final rules = audit.rules.copyWith(
+  max: 50,
+  placeholders: {...audit.rules.placeholders, -200},
+);
 ```
 
 ## On a file
@@ -183,27 +198,29 @@ Control of Real-Time Oceanographic Data (QARTOD), the American manuals for ocean
 
 ## Tried on real sensors
 
-85 sensors in a river and in the soil of an orchard, 15.5 million readings. People had marked
-the faults by hand, and a healthy value stands away from all of them. `vouched` was compared
-with two common filters: a limit of 3 standard deviations around the mean of the series, and
+85 sensors in a river and in the soil of an orchard, 15.5 million readings. Then 154 sensors of
+another river, 4.9 million readings, which I opened only once the rules were frozen. People had
+marked the faults, and a healthy value stands away from all of them. `vouched` was compared with
+two common filters: a limit of 3 standard deviations around the mean of the series, and
 the Hampel filter, which compares each value with the median of its neighbours.
 
 | | 3 standard deviations | Hampel filter | vouched |
 |---|---:|---:|---:|
 | faults of one value found, river | 3% | 69% | 67% |
 | faults of one value found, orchard | 0% | 89% | 90% |
+| faults of one value found, new river | 6% | 73% | 63% |
 | healthy values marked, river | 0.46% | 2.25% | 0.29% |
 | healthy values marked, orchard | 0.40% | 6.24% | 0.66% |
+| healthy values marked, new river | 0.34% | 2.66% | 0.43% |
 
-It finds about as many faults as the Hampel filter with its usual settings, and marks 8 to 9
-times fewer healthy values. Tuned by hand on these sensors, the Hampel filter does about as
-well. `vouched` gets there with nothing to set, though these sensors helped to choose its
-rules. Live, it finds 66% of the faults of one value in the river, and 85% in the orchard.
+With nothing to set, it marks 6 to 9 times fewer healthy values than the Hampel filter with its
+usual settings. It finds about as many faults in the first two sets, which helped to choose its
+rules, and fewer in the new river. Tuned by hand on the first two, the Hampel filter does about
+as well as `vouched` on all three. Live, `vouched` finds 66%, 85% and 59% of these faults.
 
 What matters in the end is the result of the day: its mean, its highest and its lowest value.
 A day is wrong when one of them is off by more than a tenth of a usual day's range, or when
-half of its values are gone. Only faults of 1 to 3 values count here. The third column comes
-from 154 sensors of another river, whose data I opened once the rules were frozen.
+half of its values are gone. Only faults of 1 to 3 values count here.
 
 | Days with a wrong result | River | Orchard | New river |
 |---|---:|---:|---:|
@@ -214,8 +231,9 @@ from 154 sensors of another river, whose data I opened once the rules were froze
 | `vouched`, once a person has corrected the days it lists | 62 | 82 | 952 |
 
 Left alone, `vouched` leaves out only what is surely wrong, and touches less than 1 healthy day
-in 500. That suits sensors whose faults are rare. A good filter, tuned by hand on the first
-two sets, does as well there, and better in the new river.
+in 500. That suits sensors whose faults are rare. The filter of
+[SaQC](https://git.ufz.de/rdm-software/saqc), a Python package, does as well on the first two
+sets once tuned by hand on them, and better in the new river.
 
 **It asks when large spikes keep coming back on the same side.** Are they real, or is the
 sensor often wrong, such as one that gets dirty? In the new river, it asked about 40 sensors
@@ -224,9 +242,10 @@ for these 40 alone, with `LeaveOut.marked`, and 3,860 wrong days are left instea
 counted this afterwards. Only someone who knows the sensor can answer: on the older sets, the
 same answer would have added 145 wrong days.
 
-**A list to check.** What is only doubtful waits in `toReview()`: 14 days a year for one river
-sensor, 19 in the orchard, 47 in the new river. The last line of the table supposes a person
-who makes no mistake.
+**A list to check.** `toReview()` lists the days whose result may be wrong: 14 a year for one
+river sensor, 19 in the orchard, 47 in the new river. The last line of the table supposes a
+person who makes no mistake. With the list of the Hampel filter tuned by hand, 94, 73 and 889
+wrong days would be left.
 
 **It finds codes without making them up.** In the river, 8,630 readings were 7999, and people
 had marked every one. `vouched` took them all for a code. In the six sets it was tried on,
@@ -240,7 +259,8 @@ no other.
 **It knows how far it sees.** For each signal, it announces the size of the spike it sees 9
 times out of 10, or says that it does not look for spikes. I tested this
 once on three public sets never used before, by adding spikes of that size: 90% to 91% were
-seen, in 286 series. On the new river: 93%, in 153 series.
+seen, in 286 series. On the new river: 93%, in 153 series. Real faults are harder to see: 79%
+of those at least that large were seen there.
 
 [All the results](https://github.com/gotflo/vouched/blob/main/packages/vouched/doc/results.md)
 are published, the good ones and the others, with their margins, the method and the source of
@@ -259,11 +279,12 @@ the data.
 | Range | it is outside what you declared |
 
 **What is left out**, unless you choose otherwise: a known code or a value that looks like one,
-a value outside your range, and a spike that is surely wrong. Such a spike stands 5 times
+a value outside your range, a time that goes back, and a spike that is surely wrong. Such a spike stands 5 times
 beyond its limit, far from every value around it, comes back at once, and does not repeat
 often. The rest stays in the results, marked.
 
-`methods` gives the source of each rule, or says that the figure is my choice.
+For the first five checks, `methods` gives the source of the rule, or says that the figure is
+my choice.
 
 ## Good to know
 
@@ -273,8 +294,8 @@ often. The rest stays in the results, marked.
 - Rare events of a single reading look like faults. If your sensor is there to see them, such
   as shocks, rain or a door that opens, use `LeaveOut.nothing`. Those that come back at least 3
   times, and more than once in 2,000 readings, are kept, and it asks.
-- Four wrong values in a row or more are no longer seen as a spike. When they go very far,
-  `audit.excursions` lists them.
+- Five wrong values in a row or more are not seen as a spike, and of four, some are missed. When
+  they go very far, `audit.excursions` lists them.
 - One sensor alone cannot show a slow drift. Compare it with another one for that.
 - It needs 30 readings to learn from a file, and 60 before it judges live.
 - It is not made for medical or safety decisions.
@@ -282,6 +303,6 @@ often. The rest stays in the results, marked.
 A sensor it reads badly? Open an issue with the report. A few lines of the file help too,
 without names or places.
 
-## Licence
+## License
 
 BSD 3-Clause.

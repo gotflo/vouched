@@ -164,6 +164,18 @@ question came up for 4 sensors, and the same answer would have added 145 wrong d
 them, 952 wrong days are left. Sorting the days by their farthest values leaves 1,211 for as many
 days to look at, and the list of the helped Hampel filter leaves 889.
 
+| New river | no check | 3 standard deviations | Hampel | Hampel, helped | vouched, all marks | the same, live |
+|---|---:|---:|---:|---:|---:|---:|
+| faults of one value, found | 0% | 6% | 73% | 64% (60 to 67) | 63% (60 to 66) | 59% |
+| runs of 2 or 3, found whole | 0% | 5% | 37% | 30% (23 to 38) | 30% (23 to 38) | 33% |
+| healthy values left out | 0% | 0.34% | 2.66% | 0.26% (0.20 to 0.32) | 0.43% (0.38 to 0.48) | 0.39% |
+| 6,660 days with a fault: wrong or lost | 73% | 71% | 42% | 40% (37 to 42) | 41% (38 to 44) | 42% |
+| 32,863 healthy days: changed or lost | 0% | 1.4% | 5.7% | 3.2% (2.4 to 4.1) | 3.2% (2.4 to 4.0) | 3.1% |
+
+So the usual Hampel finds more faults of one value here than `vouched` does. Of the real faults
+at least as large as the announced size, `vouched` saw 79% (75 to 82) of 4,438: they are harder
+to see than the spikes added.
+
 As filters, the usual Hampel leaves 4,674 wrong days here. The helped Hampel leaves 3,684, fewer
 than `vouched` with all its marks. Left alone, `vouched` changes 10 healthy days out of 32,863
 here, 53 out of 42,462 in the river and 12 out of 36,094 in the orchard.
@@ -223,7 +235,7 @@ what is surely wrong, and keeps the rest, marked:
 
 Left alone, 0.4.0 takes out 8% (4 to 16) of the faulty values in the river, and less than 1% in
 the orchard. In the river, that is 74 wrong days fewer than with no check (33 to 123, in 95% of
-the draws), from 17 of the 25 sensors. In the orchard, it changes nothing. The rest of what it
+the draws), from 17 of the 25 sensors. In the orchard, that is one day more. The rest of what it
 marks waits for a person.
 
 SaQC was given the same sensors. Its filter `flagUniLOF` left 1,799 and 827 days wrong with its
@@ -233,7 +245,7 @@ good filter, tuned with care, does as well here, and better on the new river abo
 The list takes 14 days a year for one river sensor, and 19 for one in the orchard. The two
 rules without a filter take one line of code each. The first sorts the days by their largest
 change between two values, the second by the distance between their extreme values and the
-next ones.
+fourth ones.
 
 The person is supposed to be always right, which is the best case. And these are the short
 faults only. Most of what people took out lasts longer: 189,546 values in the river and

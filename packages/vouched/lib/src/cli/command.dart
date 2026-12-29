@@ -34,7 +34,8 @@ and asks.
   --nothing <code>      a value that means "nothing", such as -200 (repeatable)
   --leave-out <what>    what leaves the results: sure (what is surely wrong, the
                         usual choice), marked (all that is marked) or nothing
-                        (only a known code or a value out of range)
+                        (only a known code, a value out of range or a
+                        time that goes back)
   --flags <out.csv>     write every value with its flag and its reason
   --json                print the report for a program
   --good <percent>      exit with 1 if a column has fewer good values
@@ -43,7 +44,7 @@ and asks.
 Exit codes: 0 read, 1 below --good, 2 not read.''';
 
 /// The version printed with `--version`, the same as in pubspec.yaml.
-const version = '0.4.0';
+const version = '0.4.1';
 
 /// What the person asked for.
 final class Options {
@@ -73,7 +74,9 @@ final class Options {
 
     T one<T extends Object>(String name, String text, Map<String, T> known) =>
         known[text] ??
-        (throw TableException('$name takes ${known.keys.join(' or ')}.'));
+        (throw TableException(
+          '$name takes ${known.keys.map((k) => '"$k"').join(' or ')}.',
+        ));
 
     for (; i < args.length; i++) {
       final a = args[i];

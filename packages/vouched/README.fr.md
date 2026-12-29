@@ -1,5 +1,9 @@
 # vouched
 
+[![essais](https://img.shields.io/github/actions/workflow/status/gotflo/vouched/paquets.yml?branch=main&label=essais)](https://github.com/gotflo/vouched/actions/workflows/paquets.yml)
+[![note pub.dev](https://img.shields.io/pub/points/vouched?label=note%20pub.dev)](https://pub.dev/packages/vouched/score)
+[![version](https://img.shields.io/pub/v/vouched?label=version&color=blue)](https://pub.dev/packages/vouched)
+
 `vouched` repère les mauvaises mesures d'un capteur avant qu'elles atteignent tes moyennes, tes
 graphiques et tes alertes.
 
@@ -43,7 +47,14 @@ commande et sa sortie sont dans [les résultats](doc/results.md#air-quality).
 
 Il tourne partout où Dart tourne : un téléphone, un navigateur, un serveur. Il ne dépend
 d'aucun autre paquet et n'utilise jamais le réseau : les mesures restent où elles sont. Sur
-mon ordinateur, il contrôle après coup environ un demi-million de mesures par seconde.
+mon ordinateur, il contrôle après coup environ 400 000 mesures par seconde.
+
+## Plateformes
+
+| | Android | iOS | macOS | Web | Linux | Windows |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Prise en charge | Oui | Oui | Oui | Oui | Oui | Oui |
+| Essayée | sur un téléphone | pas encore | essais automatiques | dans Chrome | essais automatiques | essais automatiques |
 
 ## Commencer
 
@@ -95,8 +106,8 @@ déclarés, appris ou coupés, avec la raison. Les mesures sont dans
 
 **Chaque valeur a un verdict.** Une valeur sûrement fausse est écartée : son verdict est
 `refused`, et elle vaut `null`, jamais zéro. Une valeur douteuse reste : son verdict est
-`suspect`, elle garde son nombre et compte dans la moyenne. La mesure d'origine est toujours
-dans `raw`.
+`suspect`, elle garde son nombre et compte dans la moyenne, sauf un temps répété. La mesure
+d'origine est toujours dans `raw`.
 
 ```dart
 final r = audit[30];
@@ -106,12 +117,13 @@ r.reasons; // [Reason.spike]
 ```
 
 Tu as le dernier mot : `LeaveOut.marked` écarte aussi les valeurs douteuses, et
-`LeaveOut.nothing` garde toutes les valeurs, sauf un code connu ou une valeur hors de ta plage.
+`LeaveOut.nothing` garde toutes les valeurs, sauf un code connu, une valeur hors de ta plage
+ou un temps qui recule.
 
 **La moyenne dit sur quoi elle repose.** Chaque valeur compte pour le temps qu'elle couvre,
 et un trou ne compte pas. Si moins de la moitié du temps est mesurée, il n'y a pas de
-moyenne. Si des valeurs douteuses couvrent plus d'un vingtième du temps mesuré, la moyenne
-reçoit aussi le verdict `suspect`.
+moyenne. Si des valeurs douteuses couvrent plus d'un vingtième du temps mesuré, ou déplacent
+nettement la moyenne, celle-ci reçoit aussi le verdict `suspect`.
 
 ```dart
 final s = audit.summary();
@@ -139,7 +151,7 @@ permet pas de trancher.
 **Les mêmes contrôles, en direct.** Un `Gate` apprend à mesure que les valeurs arrivent.
 
 ```dart
-flux.transform(Gate(source: 'ceinture', min: 20, max: 250)).listen(print);
+Gate(source: 'ceinture', min: 20, max: 250).bind(flux).listen(print);
 ```
 
 Chaque verdict arrive trois mesures plus tard, car un saut ne se voit qu'une fois le signal
@@ -152,7 +164,10 @@ courts sont-ils une panne, ou une porte qui s'ouvre ? Ajoute ce que tu sais avec
 garde les règles avec `toJson`.
 
 ```dart
-final regles = audit.rules.copyWith(min: -20, max: 50);
+final regles = audit.rules.copyWith(
+  max: 50,
+  placeholders: {...audit.rules.placeholders, -200},
+);
 ```
 
 ## Sur un fichier
@@ -192,8 +207,10 @@ Control of Real-Time Oceanographic Data (QARTOD), les manuels américains des do
 
 ## Essayé sur de vrais capteurs
 
-85 capteurs dans une rivière et dans le sol d'un verger, 15,5 millions de mesures. Des
-personnes avaient signalé les défauts à la main, et une valeur saine est loin de chacun d'eux.
+85 capteurs dans une rivière et dans le sol d'un verger, 15,5 millions de mesures. Puis 154
+capteurs d'une autre rivière, 4,9 millions de mesures, que je n'ai ouvertes qu'une fois les
+règles fixées. Des personnes avaient signalé les défauts, et une valeur saine est loin de chacun
+d'eux.
 `vouched` a été comparé à deux filtres courants : une limite de 3 écarts-types autour de la
 moyenne de la série, et le filtre de Hampel, qui compare chaque valeur à la médiane de ses
 voisines.
@@ -202,20 +219,21 @@ voisines.
 |---|---:|---:|---:|
 | défauts d'une seule valeur trouvés, rivière | 3 % | 69 % | 67 % |
 | défauts d'une seule valeur trouvés, verger | 0 % | 89 % | 90 % |
+| défauts d'une seule valeur trouvés, nouvelle rivière | 6 % | 73 % | 63 % |
 | valeurs saines marquées, rivière | 0,46 % | 2,25 % | 0,29 % |
 | valeurs saines marquées, verger | 0,40 % | 6,24 % | 0,66 % |
+| valeurs saines marquées, nouvelle rivière | 0,34 % | 2,66 % | 0,43 % |
 
-Il trouve à peu près autant de défauts que le filtre de Hampel avec ses réglages habituels, et
-marque 8 à 9 fois moins de valeurs saines. Réglé à la main sur ces capteurs, le filtre de
-Hampel fait à peu près aussi bien. `vouched` y arrive sans aucun réglage, mais ces capteurs ont
-servi à choisir ses règles. En direct, il trouve 66 % des défauts d'une seule valeur dans la
-rivière, et 85 % dans le verger.
+Sans aucun réglage, il marque 6 à 9 fois moins de valeurs saines que le filtre de Hampel avec ses
+réglages habituels. Il trouve à peu près autant de défauts dans les deux premiers jeux, qui ont
+servi à choisir ses règles, et moins dans la nouvelle rivière. Réglé à la main sur les deux
+premiers, le filtre de Hampel fait à peu près aussi bien que `vouched` sur les trois. En direct,
+`vouched` trouve 66 %, 85 % et 59 % de ces défauts.
 
 Ce qui compte à la fin, c'est le résultat du jour : sa moyenne, son maximum et son minimum. Un
 jour est faux quand l'un des trois s'écarte de plus d'un dixième de l'étendue habituelle d'un
 jour, ou quand la moitié de ses valeurs ont disparu. Seuls les défauts de 1 à 3 valeurs
-comptent ici. La troisième colonne vient de 154 capteurs d'une autre rivière, dont je n'ai
-ouvert les données qu'une fois les règles fixées.
+comptent ici.
 
 | Jours au résultat faux | Rivière | Verger | Nouvelle rivière |
 |---|---:|---:|---:|
@@ -226,20 +244,22 @@ ouvert les données qu'une fois les règles fixées.
 | `vouched`, une fois les jours de sa liste corrigés par une personne | 62 | 82 | 952 |
 
 Tel quel, `vouched` n'écarte que ce qui est sûrement faux, et touche moins d'un jour sain sur
-500. Cela convient aux capteurs dont les défauts sont rares. Un bon filtre, réglé à la main sur
-les deux premiers jeux, y fait aussi bien, et fait mieux dans la nouvelle rivière.
+500. Cela convient aux capteurs dont les défauts sont rares. Le filtre de
+[SaQC](https://git.ufz.de/rdm-software/saqc), un paquet Python, fait aussi bien sur les deux
+premiers jeux une fois réglé à la main sur eux, et fait mieux dans la nouvelle rivière.
 
 **Il pose la question quand de grands sauts reviennent toujours du même côté.** Sont-ils réels,
 ou le capteur se trompe-t-il souvent, parce qu'il s'encrasse par exemple ? Dans la nouvelle
-rivière, il l'a posée pour 40 capteurs sur 154 : les 18 sondes de turbidité en étaient, et aucun
-thermomètre. Si on répond « il se trompe souvent » pour ces 40 capteurs seulement, avec
+rivière, il l'a posée pour 40 capteurs sur 154 : les 18 sondes de turbidité en faisaient
+partie, et aucun thermomètre. Si on répond « il se trompe souvent » pour ces 40 capteurs seulement, avec
 `LeaveOut.marked`, il reste 3 860 jours faux au lieu de 4 741. Je l'ai compté après coup. Seule
 une personne qui connaît le capteur peut répondre : sur les jeux plus anciens, la même réponse
 aurait ajouté 145 jours faux.
 
-**Une liste à vérifier.** Ce qui est seulement douteux attend dans `toReview()` : 14 jours par an
+**Une liste à vérifier.** `toReview()` donne les jours dont le résultat peut être faux : 14 par an
 pour un capteur de la rivière, 19 dans le verger, 47 dans la nouvelle rivière. La dernière ligne
-du tableau suppose que la personne ne se trompe jamais.
+du tableau suppose que la personne ne se trompe jamais. Avec la liste du filtre de Hampel réglé à
+la main, il resterait 94, 73 et 889 jours faux.
 
 **Il trouve les codes sans en inventer.** Dans la rivière, 8 630 mesures valaient 7999, et des
 personnes les avaient toutes signalées. `vouched` les a toutes prises pour un code. Sur les six
@@ -253,7 +273,8 @@ deux mêmes, et aucune autre.
 **Il sait jusqu'où il voit.** Pour chaque signal, il annonce la taille du saut qu'il voit
 9 fois sur 10, ou dit qu'il ne cherche pas les sauts. Je l'ai vérifié une seule fois sur trois
 jeux publics qui n'avaient jamais servi, en y ajoutant des sauts de cette taille : 90 à 91 % ont
-été vus, dans 286 séries. Dans la nouvelle rivière : 93 %, dans 153 séries.
+été vus, dans 286 séries. Dans la nouvelle rivière : 93 %, dans 153 séries. Les vrais défauts
+sont plus difficiles à voir : 79 % de ceux d'au moins cette taille y ont été vus.
 
 [Tous les résultats](doc/results.md) (en anglais) sont publiés, les bons et les autres, avec
 leurs marges, la méthode et la source des données.
@@ -275,7 +296,8 @@ ressemble, une valeur hors de ta plage, et un saut sûrement faux. Un tel saut v
 de sa limite, loin de toutes les valeurs voisines, revient aussitôt, et ne se répète pas
 souvent. Tout le reste est gardé dans les résultats, avec une marque.
 
-`methods` donne la source de chaque règle, ou dit que le chiffre est mon choix.
+Pour les cinq premiers contrôles, `methods` donne la source de la règle, ou dit que le chiffre
+est mon choix.
 
 ## Bon à savoir
 
@@ -286,8 +308,8 @@ souvent. Tout le reste est gardé dans les résultats, avec une marque.
   justement à voir ces événements (un choc, la pluie, une porte qui s'ouvre), utilise
   `LeaveOut.nothing`. Ceux qui reviennent au moins 3 fois, et plus d'une fois sur 2 000 mesures,
   sont gardés, et `vouched` pose la question.
-- Quatre valeurs fausses de suite, ou plus, ne sont plus vues comme un saut. Quand elles
-  s'éloignent beaucoup, `audit.excursions` les donne.
+- Cinq valeurs fausses de suite, ou plus, ne sont pas vues comme un saut, et sur quatre, il en
+  manque. Quand elles s'éloignent beaucoup, `audit.excursions` les donne.
 - Un capteur seul ne permet pas de voir une dérive lente. Pour cela, compare-le à un autre.
 - Il lui faut 30 mesures pour apprendre d'un fichier, et 60 avant de juger en direct.
 - Il n'est pas fait pour des décisions médicales ou de sécurité.

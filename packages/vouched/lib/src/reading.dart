@@ -12,7 +12,7 @@ enum Quality {
   unchecked(2),
 
   /// Something looks wrong, but not enough to be sure. The value is kept, and
-  /// counts in the results.
+  /// counts in the results, except when it only repeats a time.
   suspect(3),
 
   /// There is no usable value, or it is surely wrong. It is left out of the
@@ -65,9 +65,9 @@ enum Reason {
   /// A few plain words, for a report or a screen.
   final String label;
 
-  /// The quality this reason leads to. A [spike], a [stuck] value or a
-  /// [maybePlaceholder] can be refused instead, once it is sure enough: see
-  /// [Rules.leaveOut].
+  /// The quality this reason leads to, unless [Rules.leaveOut] refuses the
+  /// value: a sure [spike] and a [maybePlaceholder] with the usual choice, a
+  /// [stuck] value and any [spike] with [LeaveOut.marked].
   final Quality quality;
 }
 

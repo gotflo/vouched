@@ -70,10 +70,11 @@ final class Summary {
   ///
   /// The time after a refused reading, or inside a gap, counts as not measured.
   /// A suspect reading counts, unless its time is the one before, repeated: a
-  /// highest or lowest value that is suspect says so, and so does the mean when
-  /// suspect readings hold more than a twentieth of the time. Below
-  /// [minCoverage], there is no result: a mean over a tenth of the window is not
-  /// the mean of the window.
+  /// highest or lowest value that is suspect says so. So does the mean when
+  /// suspect readings hold more than a twentieth of the time, or move it by more
+  /// than a fifth of the standard deviation of the others. Below [minCoverage],
+  /// there is no result: a mean over a tenth of the window is not the mean of
+  /// the window.
   ///
   /// [cadence] and [gap] come from the rules. Without them, the median
   /// interval is used, and 2.5 times that.
@@ -120,6 +121,8 @@ final class Summary {
     Reading? lowest, highest;
     var unchecked = false;
     var doubted = 0.0;
+    // The mean and the spread without what is suspect.
+    var calm = 0.0, calmed = 0.0, squares = 0.0;
     final doubts = <Reason>{};
     final bySource = <String, double>{};
     var i = 0;
@@ -166,6 +169,11 @@ final class Summary {
         if (r.quality == Quality.suspect) {
           doubted += part;
           doubts.addAll(r.reasons);
+        } else {
+          calmed += part;
+          final off = v - calm;
+          calm += off * (part / calmed);
+          squares += part * off * (v - calm);
         }
         // Step by step, so that huge values do not overflow in a sum, nor in
         // the distance between two of them.
@@ -180,6 +188,11 @@ final class Summary {
     // As decimals: the whole of time is longer than an integer can count.
     final coverage = math.min(1.0, weight / (end.toDouble() - start));
     final enough = weight > 0 && coverage >= minCoverage;
+    // One value far away can hold little time and still make the mean.
+    final moved =
+        doubted > 0 &&
+        calmed > 0 &&
+        (mean - calm).abs() > 0.2 * math.sqrt(squares / calmed);
     Reading result(double? v, String method, Iterable<Reason> doubts) =>
         Reading(
           time: to,
@@ -216,7 +229,7 @@ final class Summary {
       result(
         weight > 0 ? mean : null,
         'mean.time_weighted',
-        doubted > 0.05 * weight ? doubts : const [],
+        moved || doubted > 0.05 * weight ? doubts : const [],
       ),
       result(low, 'extreme.minimum', _doubts(lowest)),
       result(high, 'extreme.maximum', _doubts(highest)),

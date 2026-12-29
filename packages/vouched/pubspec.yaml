@@ -2,7 +2,7 @@ name: vouched
 description: >-
   Catches bad sensor readings before they reach your charts and alerts. Learns
   what is normal for each sensor and explains each mark, live or on past data.
-version: 0.4.0
+version: 0.4.1
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:

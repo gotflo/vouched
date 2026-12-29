@@ -165,7 +165,9 @@ final class Rules {
     T? get<T>(Map<String, Object?> from, String key) => switch (from[key]) {
       null => null,
       final T v => v,
-      final v => throw FormatException('"$key" cannot be $v.'),
+      final v => throw FormatException(
+        '"$key" cannot be ${v is String ? 'the text "$v"' : v}.',
+      ),
     };
     T need<T>(Map<String, Object?> from, String key) =>
         get<T>(from, key) ?? (throw FormatException('"$key" is missing.'));
@@ -343,6 +345,10 @@ final class Rules {
 
   /// The same rules with a few changes, for instance the limits of what is
   /// possible added to rules learned from data. What is not given stays.
+  ///
+  /// A set of codes replaces the one learned. To add a code, start from it:
+  /// `placeholders: {...rules.placeholders, -200}`. To turn a check off, take its
+  /// name out of [toJson], and read the rest with [Rules.fromJson].
   Rules copyWith({
     Duration? cadence,
     Duration? gap,

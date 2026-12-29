@@ -448,7 +448,14 @@ Set<double> _standingApart(
 
 /// The different values of a signal, and the smallest step between them.
 final class _Levels {
-  _Levels._(this.sorted, this.values, this.step, this.most, this.share);
+  _Levels._(
+    this.sorted,
+    this.values,
+    this.step,
+    this.most,
+    this.share,
+    this.bulk,
+  );
 
   factory _Levels.of(List<double> x) {
     final sorted = Float64List.fromList(x)..sort();
@@ -467,12 +474,12 @@ final class _Levels {
     }
     final share = counts[best] / x.length;
 
+    final sizes = Float64List.fromList([for (final v in x) v.abs()])..sort();
+    final bulk = sizes[(0.9 * (sizes.length - 1)).floor()];
     var step = double.infinity;
-    final scale = math.max(values.first.abs(), values.last.abs());
     for (var i = 1; i < values.length; i++) {
       final d = values[i] - values[i - 1];
-      // Below this, the difference comes from the way numbers are stored.
-      if (d > scale * 1e-9 && d < step) step = d;
+      if (d > _stored(bulk, values[i - 1], values[i]) && d < step) step = d;
     }
     // With one or two usual values, the smallest step may be the very fault
     // that is looked for.
@@ -507,6 +514,7 @@ final class _Levels {
       step.isFinite ? step : _decimal(values[best]),
       values[best],
       share,
+      bulk,
     );
   }
 
@@ -518,7 +526,21 @@ final class _Levels {
 
   /// The value seen most often, and the share of samples that have it.
   final double most, share;
+
+  /// The size that nine values in ten stay under.
+  final double bulk;
+
+  /// Whether the difference [d] between [a] and [b] is more than what the way
+  /// numbers are stored can explain.
+  bool tells(double d, double a, double b) => d > _stored(bulk, a, b);
 }
+
+/// The largest difference between [a] and [b] that can come from the way
+/// numbers are stored. It follows the size of most values, [bulk], and of
+/// these two: a lone 4294967295 among temperatures must not hide the steps of
+/// all the others.
+double _stored(double bulk, double a, double b) =>
+    1e-9 * math.max(bulk, math.max(a.abs(), b.abs()));
 
 /// The last decimal a value is written with: 0.1 for 20.5, 1 for 20.
 double _decimal(double v) {
@@ -564,8 +586,8 @@ bool _zeroStandsApart(List<double> levels) {
   final share = above / x.length;
   if (share < 0.2 || share > 0.8 || turns < 0.2 * x.length) return null;
   return (
-    (levels.first + levels[cut - 1]) / 2,
-    (levels[cut] + levels.last) / 2,
+    levels.first / 2 + levels[cut - 1] / 2,
+    levels[cut] / 2 + levels.last / 2,
   );
 }
 
@@ -841,20 +863,20 @@ double _usualStep(
 }) {
   if (levels.share >= 0.5) return levels.step;
   final values = levels.values;
-  final tiny = math.max(values.first.abs(), values.last.abs()) * 1e-9;
   double? usual(double Function(int i) change) {
     final some = Float64List(x.length);
     var n = 0;
     for (var i = 1; i < x.length; i++) {
       final c = change(i);
-      if (c > tiny) some[n++] = c;
+      if (levels.tells(c, x[i - 1], x[i])) some[n++] = c;
     }
     return n == 0 ? null : quantileOf(Float64List.sublistView(some, 0, n), 0.5);
   }
 
   final spaces = <double>[
     for (var i = 1; i < values.length; i++)
-      if (values[i] - values[i - 1] > tiny) values[i] - values[i - 1],
+      if (levels.tells(values[i] - values[i - 1], values[i - 1], values[i]))
+        values[i] - values[i - 1],
   ]..sort();
   final change = usual((i) => (x[i] - x[i - 1]).abs());
   if (change == null || spaces.isEmpty) return levels.step;
@@ -997,8 +1019,8 @@ double _usualStep(
             '${percent(j.marked / n)} of the values are marked as spikes, too '
                 'many for accidents. Is the sensor faulty, or does it keep '
                 'jumping between two levels? If they are faults, leave out all '
-                'that is marked. If it is its normal way, turn the spike check '
-                'off.',
+                'that is marked. If it is its normal way, take "spike" out of '
+                'the rules.',
           )
         : null,
     setting: Setting(

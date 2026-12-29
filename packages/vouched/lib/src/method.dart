@@ -66,8 +66,8 @@ final List<Method> methods = List.unmodifiable([
         'Three neighbours on each side. The limit is 1.5 times the 99th '
         'percentile of the usual distance, kept between 3 and 5. A value with '
         'too few neighbours between two silences is held against what came '
-        'before, with room for the usual step at each missing sample. The '
-        'deviation is never taken smaller than the usual step from one sample '
+        'before, with more room for each missing sample: after a long silence, '
+        'nearly any value passes. The deviation is never taken smaller than the usual step from one sample '
         'to the next, or the usual noise. A value within 3 samples of a spike '
         'is judged again without it. On a signal that slopes, the slope '
         'drawn by the neighbours is taken out first, when that shows a spike a '
@@ -133,8 +133,8 @@ final List<Method> methods = List.unmodifiable([
         'other values, and the signal does not usually go half as far.',
     choice:
         'The list of codes and the distance were chosen here. Codes that a sensor '
-        'may really measure, such as 999, only make the value suspect. So '
-        'does the lowest or the highest value, when it is a whole number that '
+        'may really measure, such as 999, are only said to be likely, and can '
+        'be kept with LeaveOut.nothing. So is the lowest or the highest value, when it is a whole number that '
         'comes back 3 times at least, and stands as far, or alone: the space '
         'around it is 5 times wider than any other, and it comes after any '
         'value, not only after those near it. One that fills more than half of '
@@ -191,7 +191,8 @@ final List<Method> methods = List.unmodifiable([
     choice:
         'Refused values are left out, and their time counts as not measured. '
         'The mean is suspect when suspect values hold more than a twentieth '
-        'of the time measured.',
+        'of the time measured, or move it by more than a fifth of the '
+        'standard deviation of the others.',
   ),
   Method(
     'extreme.minimum',

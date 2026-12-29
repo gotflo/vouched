@@ -12,9 +12,10 @@ import 'stats.dart';
 ///
 /// The first samples are unchecked. Then the gate knows the usual rhythm,
 /// noise and resolution of the signal, and starts to judge. It learns again
-/// every thousand samples or so, and at once when the rhythm changes for good.
-/// It learns from the last four thousand samples: a noise that changes for
-/// good is fully known after about three thousand.
+/// every thousand samples or so, and after about sixty when they come much
+/// slower than before, or three times faster. It learns from the last four
+/// thousand samples: a smaller change of rhythm is known after about three
+/// thousand, and a new noise after four to five thousand.
 ///
 /// Each verdict waits for the next three samples, because a spike only shows
 /// once the signal has come back. Call [close] to get the last ones, or [tick]

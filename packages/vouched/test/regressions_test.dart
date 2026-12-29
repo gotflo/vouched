@@ -732,4 +732,60 @@ void main() {
     expect(audit.summary().mean.value!.abs(), lessThan(1e307));
     expect(() => jsonEncode(audit.toJson()), returnsNormally);
   });
+
+  test('a mean moved by one doubtful value says so', () {
+    // The second of two wrong values in a row is only doubtful.
+    final v = <double?>[
+      for (var i = 0; i < 400; i++)
+        (2000 + 20 * sin(i / 60) + i * 7 % 5).round() / 100,
+    ];
+    final a = Audit.of(every(minute, [...v]..setRange(200, 202, [500, 900])));
+    expect(a[201].quality, Quality.suspect);
+    final mean = a.summary().mean;
+    expect(mean.value, greaterThan(22));
+    expect(mean.quality, Quality.suspect);
+    expect(mean.reasons, [Reason.spike]);
+    // A doubtful value close to the others changes nothing.
+    final b = Audit.of(every(minute, [...v]..setRange(200, 202, [22.5, 24.5])));
+    expect(b.readings.any((r) => r.quality == Quality.suspect), isTrue);
+    expect(b.summary().mean.quality, Quality.good);
+  });
+
+  test('one very large wrong value does not hide the others', () {
+    // What a device writes for "nothing" when it has no better code: the ends
+    // of a 32-bit integer or of a 32-bit float.
+    for (final wrong in [
+      1e9,
+      2147483647.0,
+      -2147483648.0,
+      4294967295.0,
+      3.4e38,
+    ]) {
+      final v = <double?>[
+        for (var i = 0; i < 400; i++)
+          (2000 + 20 * sin(i / 60) + i * 7 % 5).round() / 100,
+      ];
+      v[100] = wrong;
+      v[300] = v[300]! + 15;
+      final a = Audit.of(every(minute, v));
+      expect(a[100].reasons, [Reason.spike], reason: '$wrong');
+      expect(a[300].reasons, [Reason.spike], reason: '$wrong');
+      expect(a.summary().mean.value, closeTo(20, 1), reason: '$wrong');
+    }
+  });
+
+  test('limits given with rules are added to them', () {
+    final samples = [
+      for (var i = 0; i < 100; i++)
+        (DateTime.utc(2026, 1, 1, 0, i), i == 50 ? 60.0 : 20 + i % 5 * 0.1),
+    ];
+    final rules = Rules(min: 0, placeholders: {-999});
+    expect(Audit.of(samples, rules: rules)[50].quality, Quality.good);
+
+    final audit = Audit.of(samples, rules: rules, max: 50, placeholders: {20});
+    expect(audit[50].reasons, {Reason.outOfRange});
+    expect(audit[0].reasons, {Reason.placeholder});
+    expect(audit.rules.min, 0);
+    expect(audit.rules.placeholders, {-999, 20});
+  });
 }
