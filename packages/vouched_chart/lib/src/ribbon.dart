@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:vouched/vouched.dart';
 
 import 'chart.dart';
 import 'labels.dart';
 import 'live.dart';
 import 'look.dart';
+import 'material.dart';
 import 'painter.dart';
 import 'series.dart';
 import 'style.dart';

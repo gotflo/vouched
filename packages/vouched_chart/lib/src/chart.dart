@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vouched/vouched.dart';
 
@@ -11,6 +10,7 @@ import 'lettering.dart';
 import 'labels.dart';
 import 'live.dart';
 import 'look.dart';
+import 'material.dart';
 import 'painter.dart';
 import 'plan.dart';
 import 'series.dart';

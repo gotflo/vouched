@@ -1,6 +1,6 @@
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'material.dart';
 
 /// How the signal is drawn.
 enum VouchedTrace {

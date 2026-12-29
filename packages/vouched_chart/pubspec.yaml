@@ -3,7 +3,7 @@ description: >-
   A chart that shows what a sensor really measured. Spikes, stuck values, gaps
   and codes such as -999 are named and explained, live or on past data. Every
   color and word is yours.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched_chart
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:

@@ -35,6 +35,10 @@ VouchedChart(audit, unit: '°C', labels: const VouchedLabels.fr())
 Il n'y a rien à régler. Le graphique prend les couleurs et la police de ton
 thème, clair ou sombre.
 
+Si ton application utilise `material_ui`, le paquet Material pour Flutter 3.47 et
+plus, entoure le graphique de son `MaterialUiCompatibilityBridge`. Sans lui, le
+graphique ne voit pas ton thème.
+
 - Touche un défaut, ou utilise les flèches du clavier, pour savoir pourquoi c'en
   est un. Un doigt ailleurs, ou la souris, donne une valeur et son heure.
 - Marque pleine : la valeur est écartée de la moyenne. Marque creuse : elle

@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:vouched/vouched.dart';
 
+import 'material.dart';
 import 'style.dart';
 
 /// How much two colors stand apart, from 1 to 21, as WCAG counts it.

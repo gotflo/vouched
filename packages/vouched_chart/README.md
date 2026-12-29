@@ -34,6 +34,10 @@ VouchedChart(audit, unit: '°C')
 There is nothing to set. The chart takes the colors and the font of your theme,
 light or dark.
 
+If your app uses `material_ui`, the Material package for Flutter 3.47 and later,
+put its `MaterialUiCompatibilityBridge` around the chart. Without it, the chart
+does not see your theme.
+
 - Tap a fault, or use the arrow keys, to know why it is one. A tap elsewhere, or
   the mouse, reads a value and its time.
 - Full mark: the value was left out of the mean. Hollow mark: it still counts.
