@@ -1,16 +1,17 @@
 name: vouched
 description: >-
-  Catches bad sensor readings before they reach your charts and alerts. Learns
-  what is normal for each sensor and explains each mark, live or on past data.
-version: 0.4.1
+  Outlier and anomaly detection for IoT sensor data. Catches spikes, stuck
+  values, gaps and error codes in time series, live or on past data, and says
+  why.
+version: 0.4.2
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:
   - sensors
+  - iot
   - time-series
   - data-quality
-  - statistics
-  - cli
+  - anomaly-detection
 
 screenshots:
   - description: >-

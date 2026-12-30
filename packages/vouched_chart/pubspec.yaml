@@ -1,17 +1,17 @@
 name: vouched_chart
 description: >-
-  A chart that shows what a sensor really measured. Spikes, stuck values, gaps
-  and codes such as -999 are named and explained, live or on past data. Every
-  color and word is yours.
-version: 0.1.2
+  Flutter time series chart for IoT sensor data. Marks spikes and other
+  outliers, stuck values and gaps, and says why, live or on past data. For
+  dashboards and monitoring.
+version: 0.1.3
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched_chart
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:
   - charts
+  - visualization
   - sensors
+  - iot
   - time-series
-  - data-quality
-  - widget
 
 screenshots:
   - description: Three simulated days of a greenhouse. Each fault is named on the curve, and a -999 code no longer spoils the mean.

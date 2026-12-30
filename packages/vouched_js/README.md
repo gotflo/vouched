@@ -12,8 +12,13 @@ like that is enough to spoil an average, set a false record or trigger an alert 
 keeps what is only doubtful, with a mark. Each time, it gives the reason. There is usually
 nothing to set.
 
-It works in Node and in the browser, on data you already have or live. It has no
-dependencies and never uses the network, so the readings stay where they are.
+Use it for outlier detection, anomaly detection and quality control on time series from sensors
+and connected devices (Internet of Things, IoT): temperature, humidity, pressure, air and water
+quality, energy. Your code can take the readings from a file or a database, or live from
+Bluetooth or MQTT. All `vouched` needs is each reading and its time.
+
+It works in Node and in the browser, on past data or live. It has no dependencies and never
+uses the network, so the readings stay where they are.
 
 [En français](https://github.com/gotflo/vouched/blob/main/packages/vouched_js/README.fr.md)
 
@@ -146,9 +151,9 @@ usual settings. It finds about as many faults of one value in the first two sets
 choose its rules, and fewer in the new river: 63% against 73%. Tuned by hand on the first two, the
 Hampel filter does about as well as `vouched` on all three.
 
-A day is wrong when its mean, its highest or its lowest value is off by more than a tenth of a
-usual day's range, or when half of its values are gone. Only faults of 1 to 3 values count
-here.
+Each day is compared with what it would be without the faults. It is wrong when its mean, its
+highest or its lowest value is off by more than a tenth of a usual day's range, or when half of
+its values are gone. Only faults of 1 to 3 values count here.
 
 | Days with a wrong result | River | Orchard | New river |
 |---|---:|---:|---:|

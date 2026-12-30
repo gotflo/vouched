@@ -12,13 +12,16 @@ Celui-ci nomme chaque défaut et te dit pourquoi. Ce qui est sûrement faux est
 écarté de la moyenne. Ce qui est seulement douteux compte encore, et le graphique
 le dit.
 
-Il marche avec tout nombre qui vient avec une heure, en direct ou après coup. Les
-contrôles viennent de [`vouched`](https://pub.dev/packages/vouched), qui apprend
-dans tes données ce qui est normal.
+C'est un graphique en courbes pour les séries temporelles de capteurs et d'objets
+connectés (Internet des objets, IoT), en direct ou après coup, par exemple dans un
+tableau de bord de surveillance. Il prend tout nombre qui vient avec une heure. La
+détection des valeurs aberrantes et des anomalies vient de
+[`vouched`](https://pub.dev/packages/vouched), qui apprend dans tes données ce qui
+est normal.
 
 [Read in English](https://github.com/gotflo/vouched/blob/main/packages/vouched_chart/README.md)
 
-![Trois jours simulés d'une serre. Un saut, une valeur figée pendant 5,8 heures, un trou de 5,2 heures et un code -999 sont nommés sur la courbe. La moyenne est de 22,2 degrés, valeurs douteuses comprises, la brute de 19,7.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/chart_fr.png)
+![Trois jours simulés d'une serre. Un saut, une valeur figée pendant 5,8 heures, un trou de 5,2 heures et un code -999 sont nommés sur la courbe. La moyenne est de 22,2 degrés, valeurs douteuses comprises, et la moyenne brute de 19,7.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/chart_fr.png)
 
 ## Plateformes
 
@@ -51,7 +54,7 @@ graphique ne voit pas ton thème. Ce pont est temporaire, et Flutter le marque
 comme déprécié.
 
 - Touche un défaut, ou utilise les flèches du clavier, pour savoir pourquoi c'en
-  est un. Un doigt ailleurs, ou la souris, donne une valeur et son heure.
+  est un. Un appui ailleurs, ou la souris, donne une valeur et son heure.
 - Marque pleine : la valeur est écartée de la moyenne. Marque creuse : elle
   compte encore.
 - L'échelle suit les bonnes valeurs. Un triangle marque un défaut trop loin pour

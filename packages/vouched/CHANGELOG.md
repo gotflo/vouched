@@ -1,3 +1,12 @@
+## 0.4.2
+
+The code does not change. The package has moved to its own repository,
+https://github.com/gotflo/vouched, and the links lead there. The table of platforms is shorter,
+and the README says what has not been tried yet.
+
+One line of the README was wrong, and is corrected: a real value that always comes back the same,
+far from the others, can be taken for an error code. It is left out, and `vouched` asks.
+
 ## 0.4.1
 
 Fixed: a lone value far too large, such as 2147483647 among temperatures, was not marked. It

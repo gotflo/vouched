@@ -1,3 +1,9 @@
+## 0.1.3
+
+The code does not change. The package has moved to its own repository,
+https://github.com/gotflo/vouched, and the links lead there. The table of platforms is shorter,
+and the README says what has not been tried yet.
+
 ## 0.1.2
 
 The README says on which platforms the chart was tried, and shows the state of its tests. The code

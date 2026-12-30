@@ -11,10 +11,15 @@ Un capteur saute, se fige, se tait, ou écrit `-999` quand on le débranche. Une
 de ce genre suffit à fausser une moyenne, à créer un faux record ou à déclencher une alerte
 pour rien.
 
-Il apprend ce qui est normal pour chaque capteur à partir de ses propres mesures. Il écarte ce
-qui est sûrement faux et garde ce qui est seulement douteux, avec une marque. Chaque fois, il
-donne la raison. D'habitude, il n'y a rien à régler. Il fonctionne sur des données que tu as
-déjà, ou en direct dans ton application.
+`vouched` apprend ce qui est normal pour chaque capteur à partir de ses propres mesures. Il
+écarte ce qui est sûrement faux et garde ce qui est seulement douteux, avec une marque. Chaque
+fois, il donne la raison. D'habitude, il n'y a rien à régler.
+
+Utilise-le pour la détection de valeurs aberrantes, la détection d'anomalies et le contrôle
+qualité des séries temporelles de capteurs et d'objets connectés (Internet des objets, IoT) :
+température, humidité, pression, qualité de l'air et de l'eau, énergie. Ton code peut lire les
+mesures dans un fichier ou une base de données, ou les recevoir en direct par Bluetooth ou MQTT.
+`vouched` a seulement besoin de chaque mesure et de son heure.
 
 [Read in English](README.md)
 
@@ -64,7 +69,7 @@ dart pub add vouched
 ```dart
 import 'package:vouched/vouched.dart';
 
-// samples : des paires (DateTime, double?), avec null si la valeur manque
+// samples : des paires (DateTime, double?) dans l'ordre de lecture, null si la valeur manque
 final audit = Audit.of(samples, source: 'thermometer');
 print(audit.report());
 ```
@@ -105,7 +110,7 @@ déclarés, appris ou coupés, avec la raison. Les mesures sont dans
 
 **Chaque valeur a un verdict.** Une valeur sûrement fausse est écartée : son verdict est
 `refused`, et elle vaut `null`, jamais zéro. Une valeur douteuse reste : son verdict est
-`suspect`, elle garde son nombre et compte dans la moyenne, sauf un temps répété. La mesure
+`suspect`, elle garde son nombre et compte dans la moyenne, sauf si son heure se répète. La mesure
 d'origine est toujours dans `raw`.
 
 ```dart
@@ -208,8 +213,9 @@ Control of Real-Time Oceanographic Data (QARTOD), les manuels américains des do
 
 85 capteurs dans une rivière et dans le sol d'un verger, 15,5 millions de mesures. Puis 154
 capteurs d'une autre rivière, 4,9 millions de mesures, que je n'ai ouvertes qu'une fois les
-règles fixées. Des personnes avaient signalé les défauts, et une valeur saine est loin de chacun
-d'eux.
+règles fixées. Des personnes avaient signalé les défauts. On appelle saine une valeur loin de
+tous ces défauts.
+
 `vouched` a été comparé à deux filtres courants : une limite de 3 écarts-types autour de la
 moyenne de la série, et le filtre de Hampel, qui compare chaque valeur à la médiane de ses
 voisines.
@@ -229,9 +235,10 @@ servi à choisir ses règles, et moins dans la nouvelle rivière. Réglé à la 
 premiers, le filtre de Hampel fait à peu près aussi bien que `vouched` sur les trois. En direct,
 `vouched` trouve 66 %, 85 % et 59 % de ces défauts.
 
-Ce qui compte à la fin, c'est le résultat du jour : sa moyenne, son maximum et son minimum. Un
-jour est faux quand l'un des trois s'écarte de plus d'un dixième de l'étendue habituelle d'un
-jour, ou quand la moitié de ses valeurs ont disparu. Seuls les défauts de 1 à 3 valeurs
+Ce qui compte à la fin, c'est le résultat du jour : sa moyenne, son maximum et son minimum. On
+compare chaque jour à ce qu'il serait sans les défauts. Il est faux quand l'un des trois s'en
+écarte de plus d'un dixième de l'étendue habituelle d'un jour, ou quand la moitié de ses valeurs
+ont disparu. Seuls les défauts de 1 à 3 valeurs
 comptent ici.
 
 | Jours au résultat faux | Rivière | Verger | Nouvelle rivière |
@@ -260,9 +267,11 @@ pour un capteur de la rivière, 19 dans le verger, 47 dans la nouvelle rivière.
 du tableau suppose que la personne ne se trompe jamais. Avec la liste du filtre de Hampel réglé à
 la main, il resterait 94, 73 et 889 jours faux.
 
-**Il trouve les codes sans en inventer.** Dans la rivière, 8 630 mesures valaient 7999, et des
+**Il trouve les codes.** Dans la rivière, 8 630 mesures valaient 7999, et des
 personnes les avaient toutes signalées. `vouched` les a toutes prises pour un code. Sur les six
-jeux essayés, il n'a rien pris d'autre pour un code, à part le -200 plus haut.
+jeux essayés, il n'a rien pris d'autre pour un code, à part le -200 plus haut. Une vraie valeur
+qui revient toujours pareille, loin des autres, peut quand même être prise pour un code : il
+l'écarte et pose la question.
 
 ![Deux semaines de la conductivité de la rivière. Deux valeurs tombent à 7,8 et 11,6 microsiemens par centimètre parmi des valeurs proches de 390. Le minimum vaut 7,8 sans contrôle, et 380 une fois contrôlé.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched/doc/images/river_fr.png)
 
@@ -291,9 +300,9 @@ leurs marges, la méthode et la source des données.
 | Plage | elle sort de ce que tu as déclaré |
 
 **Ce qui est écarté**, si tu ne choisis pas autre chose : un code connu ou une valeur qui y
-ressemble, une valeur hors de ta plage, et un saut sûrement faux. Un tel saut va 5 fois au-delà
-de sa limite, loin de toutes les valeurs voisines, revient aussitôt, et ne se répète pas
-souvent. Tout le reste est gardé dans les résultats, avec une marque.
+ressemble, une valeur hors de ta plage, une heure qui recule, et un saut sûrement faux. Un
+tel saut va 5 fois au-delà de sa limite, loin de toutes les valeurs voisines, revient aussitôt,
+et ne se répète pas souvent. Tout le reste est gardé dans les résultats, avec une marque.
 
 Pour les cinq premiers contrôles, `methods` donne la source de la règle, ou dit que le chiffre
 est mon choix.
@@ -307,8 +316,8 @@ est mon choix.
   justement à voir ces événements (un choc, la pluie, une porte qui s'ouvre), utilise
   `LeaveOut.nothing`. Ceux qui reviennent au moins 3 fois, et plus d'une fois sur 2 000 mesures,
   sont gardés, et `vouched` pose la question.
-- Cinq valeurs fausses de suite, ou plus, ne sont pas vues comme un saut, et sur quatre, il en
-  manque. Quand elles s'éloignent beaucoup, `audit.excursions` les donne.
+- Cinq valeurs fausses de suite, ou plus, ne sont pas vues comme un saut. Quand il y en a quatre,
+  il en rate une partie. Quand elles s'éloignent beaucoup, `audit.excursions` les donne.
 - Un capteur seul ne permet pas de voir une dérive lente. Pour cela, compare-le à un autre.
 - Il lui faut 30 mesures pour apprendre d'un fichier, et 60 avant de juger en direct.
 - Il n'a pas encore été essayé sur un iPhone.

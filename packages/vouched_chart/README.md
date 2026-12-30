@@ -11,9 +11,11 @@ join the two sides of a gap with a line. This one names each fault and tells you
 why. What is surely wrong is left out of the mean. What is only doubtful still
 counts, and the chart says so.
 
-It works with any number that comes with a time, live or on past data. The checks
-come from [`vouched`](https://pub.dev/packages/vouched), which learns from your
-data what is normal.
+It is a time series line chart for sensors and connected devices (Internet of
+Things, IoT), live or on past data, for a monitoring dashboard for example. It
+takes any number that comes with a time. The outlier and anomaly detection comes
+from [`vouched`](https://pub.dev/packages/vouched), which learns from your data
+what is normal.
 
 [Lire en français](https://github.com/gotflo/vouched/blob/main/packages/vouched_chart/README.fr.md)
 

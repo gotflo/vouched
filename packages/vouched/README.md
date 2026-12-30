@@ -11,7 +11,12 @@ that is enough to spoil an average, set a false record or trigger an alert for n
 
 `vouched` learns what is normal for each sensor from its own readings. It leaves out what is
 surely wrong and keeps what is only doubtful, with a mark. Each time, it gives the reason.
-There is usually nothing to set. It works on data you already have, or live in your app.
+There is usually nothing to set.
+
+Use it for outlier detection, anomaly detection and quality control on time series from sensors
+and connected devices (Internet of Things, IoT): temperature, humidity, pressure, air and water
+quality, energy. Your code can take the readings from a file or a database, or live from
+Bluetooth or MQTT. All `vouched` needs is each reading and its time.
 
 [Lire en français](https://github.com/gotflo/vouched/blob/main/packages/vouched/README.fr.md)
 
@@ -218,8 +223,8 @@ rules, and fewer in the new river. Tuned by hand on the first two, the Hampel fi
 as well as `vouched` on all three. Live, `vouched` finds 66%, 85% and 59% of these faults.
 
 What matters in the end is the result of the day: its mean, its highest and its lowest value.
-A day is wrong when one of them is off by more than a tenth of a usual day's range, or when
-half of its values are gone. Only faults of 1 to 3 values count here.
+Each day is compared with what it would be without the faults. It is wrong when one of the three
+is off by more than a tenth of a usual day's range, or when half of its values are gone. Only faults of 1 to 3 values count here.
 
 | Days with a wrong result | River | Orchard | New river |
 |---|---:|---:|---:|
@@ -246,9 +251,10 @@ river sensor, 19 in the orchard, 47 in the new river. The last line of the table
 person who makes no mistake. With the list of the Hampel filter tuned by hand, 94, 73 and 889
 wrong days would be left.
 
-**It finds codes without making them up.** In the river, 8,630 readings were 7999, and people
+**It finds the codes.** In the river, 8,630 readings were 7999, and people
 had marked every one. `vouched` took them all for a code. In the six sets it was tried on,
-it took nothing else for a code, except the -200 above.
+it took nothing else for a code, except the -200 above. A real value that always comes back the
+same, far from the others, can still be taken for one: it is left out, and `vouched` asks.
 
 ![Two weeks of the conductivity of the river. Two values fall to 7.8 and 11.6 microsiemens per centimetre among values near 390. The lowest value is 7.8 with no check, and 380 once checked.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched/doc/images/river.png)
 

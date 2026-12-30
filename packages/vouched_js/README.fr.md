@@ -13,7 +13,13 @@ alerte pour rien. `vouched` apprend ce qui est normal pour chaque capteur. Il é
 sûrement faux et garde ce qui est seulement douteux, avec une marque. Chaque fois, il donne la
 raison. D'habitude, il n'y a rien à régler.
 
-Il fonctionne dans Node et dans le navigateur, sur des données que tu as déjà ou en direct.
+Utilise-le pour la détection de valeurs aberrantes, la détection d'anomalies et le contrôle
+qualité des séries temporelles de capteurs et d'objets connectés (Internet des objets, IoT) :
+température, humidité, pression, qualité de l'air et de l'eau, énergie. Ton code peut lire les
+mesures dans un fichier ou une base de données, ou les recevoir en direct par Bluetooth ou MQTT.
+`vouched` a seulement besoin de chaque mesure et de son heure.
+
+Il fonctionne dans Node et dans le navigateur, après coup ou en direct.
 Il ne dépend d'aucun autre paquet et n'utilise jamais le réseau : les mesures restent où
 elles sont.
 
@@ -69,7 +75,7 @@ l'inverse. Un temps qui recule est écarté : trie le résultat d'une requête a
 
 **Chaque valeur a un verdict.** Une valeur sûrement fausse est écartée : son verdict est
 `refused`, et elle vaut `null`, jamais zéro. Une valeur douteuse reste : son verdict est
-`suspect`, elle garde son nombre et compte dans la moyenne, sauf un temps répété. La mesure
+`suspect`, elle garde son nombre et compte dans la moyenne, sauf si son heure se répète. La mesure
 d'origine est toujours dans `raw`. Avec `leaveOut: 'marked'`, les valeurs douteuses sont écartées
 aussi. Avec `'nothing'`, toutes restent, sauf un code connu, une valeur hors de ta plage ou un
 temps qui recule.
@@ -153,9 +159,9 @@ premiers jeux, qui ont servi à choisir ses règles, et moins dans la nouvelle r
 73 %. Réglé à la main sur les deux premiers, le filtre de Hampel fait à peu près aussi bien que
 `vouched` sur les trois.
 
-Un jour est faux quand sa moyenne, son maximum ou son minimum s'écarte de plus d'un dixième de
-l'étendue habituelle d'un jour, ou quand la moitié de ses valeurs ont disparu. Seuls les défauts
-de 1 à 3 valeurs comptent ici.
+On compare chaque jour à ce qu'il serait sans les défauts. Il est faux quand sa moyenne, son
+maximum ou son minimum s'en écarte de plus d'un dixième de l'étendue habituelle d'un jour, ou
+quand la moitié de ses valeurs ont disparu. Seuls les défauts de 1 à 3 valeurs comptent ici.
 
 | Jours au résultat faux | Rivière | Verger | Nouvelle rivière |
 |---|---:|---:|---:|
