@@ -59,6 +59,22 @@ deprecated.
 If your sensor is often wrong, `Audit.of(samples, leaveOut: LeaveOut.marked)`
 keeps every fault out of the mean.
 
+## With a real armband
+
+Fourteen minutes of a real heart rate, from an optical armband. Three times it had no reading and
+sent 0, for two minutes in all.
+
+![A real heart rate over 14 minutes. Three stretches at 0 are named out of range on the curve, the longest one lasts 1.5 minutes. The mean is 64 bpm, the raw one 55.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/heart_rate.png)
+
+A plain mean gives 55 bpm. The chart gives 64, and a chest strap worn at the same time gives 65
+over the same seconds. You only have to say what is possible for a heart:
+
+```dart
+Audit.of(samples, source: 'Heart rate', min: 20, max: 250)
+```
+
+The recording and the code are in the [example of vouched](https://github.com/gotflo/vouched/blob/main/packages/vouched/example/heart_rate.dart).
+
 ## Live
 
 ```dart

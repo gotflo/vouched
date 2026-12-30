@@ -186,6 +186,18 @@ Ces chiffres ont été mesurés avec la version 0.4.0. Les résultats complets, 
 sur [une page à part](https://github.com/gotflo/vouched/blob/main/packages/vouched/doc/results.md) (en anglais). Chaque version est comparée au
 paquet Dart, valeur par valeur, avant de sortir.
 
+**Dis-lui ce qui est possible, et le 0 d'un signal perdu ne compte plus dans la moyenne.** Voici
+14 minutes de vraie fréquence cardiaque, mesurée par un brassard optique. Trois fois, il n'a rien pu
+lire et a envoyé 0, pendant deux minutes en tout. Une moyenne ordinaire donne 54,9 bpm. Avec
+`min: 20, max: 250`, `vouched` donne 63,8, et une ceinture portée en même temps donne 64,8 sur les
+mêmes secondes. Sans réglage, `vouched` garde les zéros et demande ce qu'ils veulent dire.
+
+![Une vraie fréquence cardiaque sur 14 minutes. Trois passages à 0 sont nommés hors limites sur la courbe, le plus long dure 1,5 minute. La moyenne est de 64 bpm, la brute de 55.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/heart_rate_fr.png)
+
+L'image est dessinée par [vouched_chart](https://pub.dev/packages/vouched_chart), pour Flutter. Le
+[code](https://github.com/gotflo/vouched/blob/main/packages/vouched_js/example/heart_rate.mjs) et
+l'[enregistrement](https://github.com/gotflo/vouched/blob/main/packages/vouched/example/heart_rate.csv) sont dans le dépôt.
+
 ## Bon à savoir
 
 - Il marque et explique. Il ne lisse pas le signal et ne remplit pas les trous.

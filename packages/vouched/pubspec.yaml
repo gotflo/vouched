@@ -3,7 +3,7 @@ description: >-
   Outlier and anomaly detection for IoT sensor data. Catches spikes, stuck
   values, gaps and error codes in time series, live or on past data, and says
   why.
-version: 0.4.2
+version: 0.4.3
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:

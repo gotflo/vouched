@@ -1,6 +1,6 @@
 {
   "name": "@gotflo/vouched",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Outlier and anomaly detection for IoT sensor data. Catches spikes, stuck values, gaps and error codes in time series, live or on past data, and says why.",
   "keywords": [
     "sensor",

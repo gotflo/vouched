@@ -44,7 +44,7 @@ and asks.
 Exit codes: 0 read, 1 below --good, 2 not read.''';
 
 /// The version printed with `--version`, the same as in pubspec.yaml.
-const version = '0.4.2';
+const version = '0.4.3';
 
 /// What the person asked for.
 final class Options {

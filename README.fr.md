@@ -45,6 +45,15 @@ Ces mesures ont servi à choisir ses règles, et un filtre de Hampel réglé à 
 [Tous les résultats](packages/vouched/doc/results.md) (en anglais) disent comment chaque chiffre a
 été mesuré.
 
+Sur 14 minutes de vraie fréquence cardiaque, un brassard optique n'a rien pu lire à trois reprises et
+a envoyé 0, pendant deux minutes en tout. Une moyenne ordinaire donne 55 bpm. Avec
+`min: 20, max: 250`, `vouched` donne 64, et une ceinture portée en même temps donne 65 sur les mêmes
+secondes.
+
+![Une vraie fréquence cardiaque sur 14 minutes. Trois passages à 0 sont nommés hors limites sur la courbe, le plus long dure 1,5 minute. La moyenne est de 64 bpm, la brute de 55.](packages/vouched_chart/doc/images/heart_rate_fr.png)
+
+[L'enregistrement et le code](packages/vouched/example/heart_rate.dart) sont dans les exemples.
+
 ## Travailler sur le code
 
 | Commande | Ce qu'elle fait |

@@ -40,6 +40,14 @@ Those readings helped to choose its rules, and a Hampel filter tuned by hand on 
 as well. In a river kept aside, it finds fewer (63% against 73%) and marks 6 times fewer healthy
 values. [The results page](packages/vouched/doc/results.md) says how each number was measured.
 
+In 14 minutes of a real heart rate, an optical armband had no reading three times and sent 0, for
+two minutes in all. A plain mean gives 55 bpm. With `min: 20, max: 250`, `vouched` gives 64, and a
+chest strap worn at the same time gives 65 over the same seconds.
+
+![A real heart rate over 14 minutes. Three stretches at 0 are named out of range on the curve, the longest one lasts 1.5 minutes. The mean is 64 bpm, the raw one 55.](packages/vouched_chart/doc/images/heart_rate.png)
+
+[The recording and the code](packages/vouched/example/heart_rate.dart) are in the examples.
+
 ## Work on the code
 
 | Command | What it does |

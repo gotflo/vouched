@@ -261,6 +261,17 @@ same, far from the others, can still be taken for one: it is left out, and `vouc
 In these two weeks, technicians had corrected two values. `vouched` marks the same two and
 no other.
 
+**Tell it what is possible, and the 0 of a lost signal stays out of the mean.** Here are 14 minutes
+of a real heart rate, from an optical armband. Three times it had no reading and sent 0, for two
+minutes in all. A plain mean gives 54.9 bpm. With `min: 20, max: 250`, `vouched` gives 63.8, and a
+chest strap worn at the same time gives 64.8 over the same seconds. With nothing set, `vouched`
+keeps the zeros and asks what they mean.
+
+![A real heart rate over 14 minutes. Three stretches at 0 are named out of range on the curve, the longest one lasts 1.5 minutes. The mean is 64 bpm, the raw one 55.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/heart_rate.png)
+
+The picture is drawn by [vouched_chart](https://pub.dev/packages/vouched_chart), for Flutter. The recording and the code are in
+[the example](https://github.com/gotflo/vouched/blob/main/packages/vouched/example/heart_rate.dart).
+
 **It knows how far it sees.** For each signal, it announces the size of the spike it sees 9
 times out of 10, or says that it does not look for spikes. I tested this
 once on three public sets never used before, by adding spikes of that size: 90% to 91% were

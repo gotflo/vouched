@@ -1,4 +1,4 @@
-// Draws the pictures of the README, on simulated data:
+// Draws the pictures of the README, on simulated data but for the heart rate:
 //   flutter test --update-goldens tool/pictures_test.dart
 import 'dart:io';
 
@@ -104,4 +104,40 @@ void main() {
       ),
     );
   });
+
+  // A real armband, from the example of vouched.
+  final pulse = [
+    for (final line in File(
+      '../vouched/example/heart_rate.csv',
+    ).readAsLinesSync().skip(1))
+      if (line.split(',') case [final seconds, final armband, _])
+        (
+          DateTime.utc(
+            2026,
+            1,
+            1,
+            12,
+          ).add(Duration(milliseconds: (double.parse(seconds) * 1000).round())),
+          double.parse(armband),
+        ),
+  ];
+
+  for (final french in [false, true]) {
+    testWidgets('a real heart rate, ${french ? 'in French' : 'in English'}', (
+      t,
+    ) async {
+      await draw(
+        t,
+        french ? 'heart_rate_fr' : 'heart_rate',
+        const Size(960, 540),
+        VouchedChart(
+          Audit.of(pulse, source: 'Heart rate', min: 20, max: 250),
+          title: french ? 'Fréquence cardiaque' : null,
+          unit: 'bpm',
+          labels: french ? const VouchedLabels.fr() : const VouchedLabels.en(),
+          utc: true,
+        ),
+      );
+    });
+  }
 }

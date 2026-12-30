@@ -63,6 +63,22 @@ comme déprécié.
 Si ton capteur se trompe souvent, `Audit.of(samples, leaveOut: LeaveOut.marked)`
 écarte tous les défauts de la moyenne.
 
+## Avec un vrai brassard
+
+Quatorze minutes de vraie fréquence cardiaque, mesurée par un brassard optique. Trois fois, il
+n'a rien pu lire et a envoyé 0, pendant deux minutes en tout.
+
+![Une vraie fréquence cardiaque sur 14 minutes. Trois passages à 0 sont nommés hors limites sur la courbe, le plus long dure 1,5 minute. La moyenne est de 64 bpm, la brute de 55.](https://raw.githubusercontent.com/gotflo/vouched/main/packages/vouched_chart/doc/images/heart_rate_fr.png)
+
+Une moyenne ordinaire donne 55 bpm. Le graphique donne 64, et une ceinture portée en même temps
+donne 65 sur les mêmes secondes. Il suffit de dire ce qui est possible pour un cœur :
+
+```dart
+Audit.of(samples, source: 'Fréquence cardiaque', min: 20, max: 250)
+```
+
+L'enregistrement et le code sont dans l'[exemple de vouched](https://github.com/gotflo/vouched/blob/main/packages/vouched/example/heart_rate.dart).
+
 ## En direct
 
 ```dart

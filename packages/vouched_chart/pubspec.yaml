@@ -3,7 +3,7 @@ description: >-
   Flutter time series chart for IoT sensor data. Marks spikes and other
   outliers, stuck values and gaps, and says why, live or on past data. For
   dashboards and monitoring.
-version: 0.1.3
+version: 0.1.4
 repository: https://github.com/gotflo/vouched/tree/main/packages/vouched_chart
 issue_tracker: https://github.com/gotflo/vouched/issues
 topics:

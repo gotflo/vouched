@@ -1,3 +1,9 @@
+## 0.1.4
+
+The code does not change. The README shows a real recording: 14 minutes of heart rate from an
+optical armband that sent 0 three times, for two minutes in all, with a chest strap worn at the
+same time. The recording and the code are in the examples of `vouched`.
+
 ## 0.1.3
 
 The code does not change. The package has moved to its own repository,
