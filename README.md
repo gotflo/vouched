@@ -29,7 +29,7 @@ Bluetooth or MQTT. All `vouched` needs is each reading and its time.
 | [`@gotflo/vouched`](packages/vouched_js/README.md) | JavaScript and TypeScript, in Node and in the browser | `npm install @gotflo/vouched` |
 
 The JavaScript package is compiled from the Dart code, then compared with it value by value.
-The command also comes as a [container image](https://github.com/gotflo/vouched/pkgs/container/vouched).
+The command also comes as a [container image](https://github.com/users/gotflo/packages/container/package/vouched).
 
 ## How well it works
 

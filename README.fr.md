@@ -31,7 +31,7 @@ mesures dans un fichier ou une base de données, ou les recevoir en direct par B
 | [`@gotflo/vouched`](packages/vouched_js/README.fr.md) | JavaScript et TypeScript, dans Node et dans le navigateur | `npm install @gotflo/vouched` |
 
 Le paquet JavaScript est compilé depuis le code Dart, puis comparé à lui valeur par valeur.
-La commande existe aussi en [image de conteneur](https://github.com/gotflo/vouched/pkgs/container/vouched).
+La commande existe aussi en [image de conteneur](https://github.com/users/gotflo/packages/container/package/vouched).
 
 ## Ce qu'il vaut
 
