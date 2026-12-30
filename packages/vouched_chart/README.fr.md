@@ -24,8 +24,7 @@ dans tes données ce qui est normal.
 
 | | Android | iOS | macOS | Web | Linux | Windows |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Prise en charge | Oui | Oui | Oui | Oui | Oui | Oui |
-| Essayée | sur un téléphone | pas encore | essais automatiques | dans Chrome | essais automatiques | essais automatiques |
+| Prise en charge | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Commencer
 
@@ -157,6 +156,7 @@ Une bande fine pour tout un signal, avec la part de bonnes valeurs et la moyenne
 - Il faut 30 mesures pour apprendre ce qui est normal. Avec moins, il refuse
   seulement une valeur vide ou infinie, un code que tu as donné, une valeur hors
   de tes limites, ou une heure qui recule.
+- Il n'a pas encore été essayé sur un iPhone.
 - Il dit ce que `vouched` a trouvé, rien de plus. Un défaut qui ressemble à une
   valeur normale ne se voit pas.
 

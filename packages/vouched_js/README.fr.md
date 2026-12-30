@@ -23,8 +23,7 @@ elles sont.
 
 | | Node 20 et suivants | Chrome | Firefox | Safari |
 |---|:---:|:---:|:---:|:---:|
-| Prise en charge | Oui | Oui | Oui | Oui |
-| Essayée | essais automatiques | à la main | pas encore | pas encore |
+| Prise en charge | ✅ | ✅ | ✅ | ✅ |
 
 ## Commencer
 
@@ -189,6 +188,7 @@ paquet Dart, valeur par valeur, avant de sortir.
 - Un événement rare, vu sur une seule mesure, ressemble à une panne. Si ton capteur sert justement
   à voir ces événements (un choc, la pluie, une porte qui s'ouvre), utilise
   `leaveOut: 'nothing'`.
+- Il n'a pas encore été essayé dans Firefox ni dans Safari.
 - Il n'est pas fait pour des décisions médicales ou de sécurité.
 - Il pèse moins de 70 Ko compressé. Sur mon ordinateur, il contrôle plus de 50 000 mesures par
   seconde après coup, et plus de 25 000 en direct.

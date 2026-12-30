@@ -53,8 +53,7 @@ mon ordinateur, il contrôle après coup environ 400 000 mesures par seconde.
 
 | | Android | iOS | macOS | Web | Linux | Windows |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Prise en charge | Oui | Oui | Oui | Oui | Oui | Oui |
-| Essayée | sur un téléphone | pas encore | essais automatiques | dans Chrome | essais automatiques | essais automatiques |
+| Prise en charge | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Commencer
 
@@ -312,6 +311,7 @@ est mon choix.
   manque. Quand elles s'éloignent beaucoup, `audit.excursions` les donne.
 - Un capteur seul ne permet pas de voir une dérive lente. Pour cela, compare-le à un autre.
 - Il lui faut 30 mesures pour apprendre d'un fichier, et 60 avant de juger en direct.
+- Il n'a pas encore été essayé sur un iPhone.
 - Il n'est pas fait pour des décisions médicales ou de sécurité.
 
 Il juge mal les mesures de ton capteur ? Ouvre un ticket avec le rapport. Quelques lignes du

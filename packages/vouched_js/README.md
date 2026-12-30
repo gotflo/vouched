@@ -21,8 +21,7 @@ dependencies and never uses the network, so the readings stay where they are.
 
 | | Node 20 and later | Chrome | Firefox | Safari |
 |---|:---:|:---:|:---:|:---:|
-| Supported | Yes | Yes | Yes | Yes |
-| Tried | automatic tests | by hand | not yet | not yet |
+| Supported | ✅ | ✅ | ✅ | ✅ |
 
 ## Start
 
@@ -180,6 +179,7 @@ Each version is compared with the Dart package, value by value, before it goes o
 - One sensor alone cannot show a slow drift or a steady error.
 - Rare events of a single reading look like faults. If your sensor is there to see them, such
   as shocks, rain or a door that opens, use `leaveOut: 'nothing'`.
+- It has not been tried in Firefox or Safari yet.
 - It is not made for medical or safety decisions.
 - It weighs less than 70 KB compressed. On my computer, it checks more than 50,000 readings
   per second after the fact, and more than 25,000 live.

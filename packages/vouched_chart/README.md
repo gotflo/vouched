@@ -23,8 +23,7 @@ data what is normal.
 
 | | Android | iOS | macOS | Web | Linux | Windows |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Supported | Yes | Yes | Yes | Yes | Yes | Yes |
-| Tried | on a phone | not yet | automatic tests | in Chrome | automatic tests | automatic tests |
+| Supported | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Start
 
@@ -149,6 +148,7 @@ One thin band for a whole signal, with the share of good values and the mean.
 - It takes 30 samples to learn what is normal. With fewer, it only refuses an
   empty or infinite value, a code you gave, a value outside your limits, or a
   time that goes back.
+- It has not been tried on an iPhone yet.
 - It says what `vouched` found, no more. A fault that looks like a normal value is
   not seen.
 

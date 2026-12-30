@@ -50,8 +50,7 @@ readings per second on past data.
 
 | | Android | iOS | macOS | Web | Linux | Windows |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Supported | Yes | Yes | Yes | Yes | Yes | Yes |
-| Tried | on a phone | not yet | automatic tests | in Chrome | automatic tests | automatic tests |
+| Supported | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Start
 
@@ -298,6 +297,7 @@ my choice.
   they go very far, `audit.excursions` lists them.
 - One sensor alone cannot show a slow drift. Compare it with another one for that.
 - It needs 30 readings to learn from a file, and 60 before it judges live.
+- It has not been tried on an iPhone yet.
 - It is not made for medical or safety decisions.
 
 A sensor it reads badly? Open an issue with the report. A few lines of the file help too,
