@@ -1,0 +1,96 @@
+name: Paquets
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paquets-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Avec la plus vieille version de Dart que le paquet annonce, puis la nôtre.
+  vouched:
+    name: Paquet vouched, Flutter ${{ matrix.flutter }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        flutter: [3.32.0, 3.38.5]
+    defaults:
+      run:
+        working-directory: packages/vouched
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          cache: true
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test
+      # La note que pub.dev donnera. webp sert à lire les images du paquet.
+      - name: Note de pub.dev
+        if: matrix.flutter == '3.38.5'
+        run: |
+          sudo apt-get install -y -q webp
+          dart pub global activate pana 0.23.12
+          dart pub global run pana --no-warning --exit-code-threshold 0 .
+
+  # Le graphique, avec la version de vouched que pub.dev donne. La dernière
+  # version de Flutter est celle qui sert à pub.dev pour noter.
+  vouched_chart:
+    name: Paquet vouched_chart, Flutter ${{ matrix.flutter }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        flutter: [3.32.0, 3.38.5, 3.50.3]
+    defaults:
+      run:
+        working-directory: packages/vouched_chart
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ matrix.flutter }}
+          cache: true
+      - run: flutter pub get
+      # Les essais gardent ce que Flutter 3.32 connaît, même vieilli depuis.
+      - run: flutter analyze ${{ matrix.flutter == '3.50.3' && '--no-fatal-infos' || '' }}
+      - run: flutter test
+      # La note que pub.dev donnera. webp sert à lire les images du paquet.
+      - name: Note de pub.dev
+        if: matrix.flutter == '3.50.3'
+        run: |
+          sudo apt-get install -y -q webp
+          dart pub global activate pana 0.23.20
+          dart pub global run pana --no-warning --exit-code-threshold 0 .
+
+  # Le paquet npm : compilé ici, puis comparé au code Dart, valeur par valeur.
+  vouched_js:
+    name: Paquet vouched pour JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/vouched_js
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.38.5
+          cache: true
+      - run: npm run build
+      - run: npm test
