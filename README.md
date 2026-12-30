@@ -15,6 +15,9 @@ and connected devices (Internet of Things, IoT): temperature, humidity, pressure
 quality, energy. Your code can take the readings from a file or a database, or live from
 Bluetooth or MQTT. All `vouched` needs is each reading and its time.
 
+**[Try it in your browser](https://gotflo.github.io/vouched/)** with a file of your own, or with the
+example. Your file is read on your computer and is not sent anywhere.
+
 [Lire en français](README.fr.md)
 
 ![Three simulated days of a greenhouse: a spike, a stuck value, a gap and a -999 code, each one named by vouched.](packages/vouched/doc/images/signal.png)
@@ -55,6 +58,7 @@ chest strap worn at the same time gives 65 over the same seconds.
 | `cd packages/vouched && dart pub get && dart test` | Tests `vouched` |
 | `cd packages/vouched_chart && flutter pub get && flutter test` | Tests the chart |
 | `cd packages/vouched_js && npm run build && npm test` | Compiles the JavaScript package (it takes Dart too) and tests it |
+| `cd demo && npm run build && npm test` | Builds the demo page in `demo/dist` and tests it, once the JavaScript package is compiled |
 
 Does it get your sensor wrong? [Open an issue](https://github.com/gotflo/vouched/issues) with the
 report, and a few lines of the file if you can, without names or places.

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>vouched: can you trust this sensor?</title>
+<meta name="description" content="Open a file of sensor readings and see which ones look wrong, and why: spikes, stuck values, gaps and error codes. It runs in your browser and nothing is sent.">
+<link rel="canonical" href="https://gotflo.github.io/vouched/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gotflo.github.io/vouched/">
+<meta property="og:title" content="Can you trust this sensor?">
+<meta property="og:description" content="Open a file of sensor readings and see which ones look wrong, and why. It runs in your browser and nothing is sent.">
+<meta property="og:image" content="https://gotflo.github.io/vouched/share.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f4f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0a1c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/poppins-regular.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/poppins-semibold.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#result" data-t="skip">Skip to the chart</a>
+
+<header class="top">
+  <a class="brand" href="https://github.com/gotflo/vouched">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path class="brand-line" d="M3 19h5l3.5-8 5 13 3.5-9 2 4h7"/><circle class="brand-mark" cx="16.5" cy="24" r="3.2"/></svg>
+    vouched
+  </a>
+  <nav>
+    <a href="https://github.com/gotflo/vouched">GitHub</a>
+    <a class="wide" href="https://www.npmjs.com/package/@gotflo/vouched">npm</a>
+    <a class="wide" href="https://pub.dev/packages/vouched">pub.dev</a>
+    <button type="button" id="language" lang="fr">Français</button>
+  </nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1 data-t="title">Can you trust this sensor?</h1>
+    <p class="lead" data-t="lead">vouched marks the readings that look wrong, tells you why, and asks you when it is not sure.</p>
+  </section>
+
+  <section class="sources">
+    <div class="row">
+      <button type="button" class="source" id="heart" aria-pressed="true"><span data-t="heart">Heart rate</span> <small data-t="heartNote">real, 14 minutes</small></button>
+      <button type="button" class="source" id="greenhouse" aria-pressed="false"><span data-t="greenhouse">Greenhouse</span> <small data-t="greenhouseNote">simulated, 3 days</small></button>
+      <button type="button" class="source" id="paste" aria-pressed="false" aria-expanded="false" aria-controls="paster"><span data-t="paste">Paste readings</span></button>
+      <label class="main" id="opener"><input type="file" id="file" class="sr-only" accept=".csv,.tsv,.txt,.dat,.log,text/csv,text/plain"><span data-t="open">Open a file</span></label>
+    </div>
+    <form id="paster" hidden>
+      <label for="pasted" data-t="pasteLabel">One reading per line, with its time if you have it</label>
+      <textarea id="pasted" rows="6" spellcheck="false" autocomplete="off"></textarea>
+      <button type="submit" class="main" data-t="check">Check these readings</button>
+    </form>
+    <p class="hint"><span data-t="hint">CSV or text, with the time of each reading if you have it.</span> <span class="mouse" data-t="hintDrop">You can also drop the file on this page.</span> <strong data-t="private">Your file is read here, in your browser. It is not sent anywhere.</strong></p>
+  </section>
+
+  <noscript><p class="trouble" data-t="noscript">This page needs JavaScript to check your file.</p><p class="trouble" lang="fr">Cette page a besoin de JavaScript pour vérifier ton fichier.</p></noscript>
+
+  <section class="card result" id="result" tabindex="-1" aria-busy="true">
+    <div class="question" id="question" hidden>
+      <p id="ask" aria-live="polite"></p>
+      <div class="row" id="answers"></div>
+    </div>
+    <div class="trouble" id="trouble" role="alert" hidden></div>
+    <div id="checked">
+      <div class="heads">
+        <div class="what">
+          <h2 id="name">&nbsp;</h2>
+          <p class="soft" id="extent">&nbsp;</p>
+          <label class="choose" id="chooser" hidden><span data-t="column">Column</span> <select id="column"></select></label>
+        </div>
+        <div class="mean">
+          <p class="soft" id="mean-name">&nbsp;</p>
+          <p class="big"><output id="mean">&nbsp;</output> <span class="soft" id="raw"></span></p>
+        </div>
+      </div>
+      <div class="plot" id="plot-box">
+        <svg id="chart" role="img" aria-label=""></svg>
+        <div class="pointer" id="pointer" hidden></div>
+      </div>
+      <div class="panel">
+        <div class="why" aria-live="polite">
+          <h3 id="fault">&nbsp;</h3>
+          <p id="why">&nbsp;</p>
+        </div>
+        <div class="row steps">
+          <button type="button" id="closer" data-t="zoom" hidden>Zoom in</button>
+          <button type="button" id="whole" data-t="all" hidden>Show all</button>
+          <button type="button" id="previous" data-t="previous">Previous</button>
+          <button type="button" id="next" data-t="next">Next</button>
+        </div>
+      </div>
+      <p class="soft tally" id="tally"></p>
+    </div>
+  </section>
+
+  <div class="pair" id="more">
+    <section class="card">
+      <h2 data-t="known">What you know about this sensor</h2>
+      <p class="soft" data-t="knownNote">All of this is optional, but it helps.</p>
+      <form id="settings" class="fields" autocomplete="off">
+        <label><span data-t="min">Lowest possible value</span><input id="min" inputmode="text" maxlength="24"></label>
+        <label><span data-t="max">Highest possible value</span><input id="max" inputmode="text" maxlength="24"></label>
+        <div class="field">
+          <label><span data-t="codes">Codes that mean "nothing"</span><input id="codes" inputmode="text" maxlength="120" aria-describedby="codes-hint"></label>
+          <p class="soft" id="codes-hint" data-t="codesHint">Such as -999, or 0 for a lost signal</p>
+        </div>
+        <label><span data-t="unit">Unit</span><input id="unit" maxlength="12"></label>
+        <label class="full"><span data-t="leave">Leave out of the mean</span>
+          <select id="leave">
+            <option value="sure" data-t="sure">What is surely wrong</option>
+            <option value="marked" data-t="marked">Everything that is marked</option>
+            <option value="nothing" data-t="nothing">Only known codes and impossible values</option>
+          </select>
+        </label>
+        <p class="wrong full" id="wrong" role="alert" hidden></p>
+        <button type="reset" class="quiet" data-t="reset">Start over</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 data-t="code">The same in your code</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-js" aria-controls="code" aria-selected="true">JavaScript</button>
+        <button type="button" role="tab" id="tab-dart" aria-controls="code" aria-selected="false" tabindex="-1">Dart</button>
+        <button type="button" role="tab" id="tab-flutter" aria-controls="code" aria-selected="false" tabindex="-1">Flutter</button>
+        <button type="button" role="tab" id="tab-command" aria-controls="code" aria-selected="false" tabindex="-1">Terminal</button>
+      </div>
+      <pre id="code" role="tabpanel" aria-labelledby="tab-js" tabindex="0"></pre>
+      <div class="row">
+        <button type="button" class="quiet" id="copy" data-t="copy">Copy</button>
+        <button type="button" class="quiet" id="download" data-t="download">Download the checked file</button>
+      </div>
+      <p class="soft" data-t="downloadNote">A CSV file with each reading, its flag (1 good, 2 not checked, 3 doubtful, 4 wrong, 9 missing) and the reason. The values left out are empty.</p>
+    </section>
+
+    <details class="card whole-width">
+      <summary data-t="report">Full report</summary>
+      <pre id="report" lang="en" tabindex="0"></pre>
+    </details>
+    <details class="card whole-width">
+      <summary data-t="how">How the file was read</summary>
+      <ul id="notes" lang="en"></ul>
+    </details>
+  </div>
+</main>
+
+<footer>
+  <p data-t="limits">vouched marks and explains, but it cannot see a slow drift or a steady error. It is not made for medical or safety decisions.</p>
+  <p>vouched {version}, BSD-3-Clause. <a href="https://github.com/gotflo/vouched/tree/main/demo" data-t="source">Source code</a></p>
+</footer>
+
+<div class="dropping" id="dropping" hidden><p data-t="drop">Drop the file to check it</p></div>
+</body>
+</html>

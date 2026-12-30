@@ -1,0 +1,13 @@
+name: vouched_demo
+description: The page where vouched can be tried without installing anything.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  vouched:
+    path: ../packages/vouched
+
+dev_dependencies:
+  lints: ^6.0.0

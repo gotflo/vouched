@@ -17,6 +17,9 @@ température, humidité, pression, qualité de l'air et de l'eau, énergie. Ton 
 mesures dans un fichier ou une base de données, ou les recevoir en direct par Bluetooth ou MQTT.
 `vouched` a seulement besoin de chaque mesure et de son heure.
 
+**[Essaie-le dans ton navigateur](https://gotflo.github.io/vouched/)** avec un de tes fichiers, ou avec
+l'exemple. Ton fichier est lu sur ton ordinateur et n'est envoyé nulle part.
+
 [Read in English](README.md)
 
 ![Trois jours simulés dans une serre : un saut, une valeur figée, un trou et un code -999, chacun nommé par vouched.](packages/vouched/doc/images/signal_fr.png)
@@ -61,6 +64,7 @@ secondes.
 | `cd packages/vouched && dart pub get && dart test` | Essaie `vouched` |
 | `cd packages/vouched_chart && flutter pub get && flutter test` | Essaie le graphique |
 | `cd packages/vouched_js && npm run build && npm test` | Compile le paquet JavaScript (il faut aussi Dart) et l'essaie |
+| `cd demo && npm run build && npm test` | Construit la page de démonstration dans `demo/dist` et l'essaie, une fois le paquet JavaScript compilé |
 
 Il juge mal les mesures de ton capteur ? [Ouvre un ticket](https://github.com/gotflo/vouched/issues)
 avec le rapport, et quelques lignes du fichier si tu peux, sans nom ni lieu.
